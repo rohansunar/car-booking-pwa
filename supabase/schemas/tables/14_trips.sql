@@ -8,7 +8,6 @@ create table public.trips (
   destination    text not null,
   departs_at     timestamptz not null,
   arrives_at     timestamptz not null,
-  price          numeric(10,2) not null check (price >= 0),
   status         text not null default 'scheduled' check (status in ('draft','scheduled','completed','cancelled')),
   check (arrives_at > departs_at)
 );

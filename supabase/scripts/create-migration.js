@@ -7,9 +7,18 @@ const migrationDir = path.join(
   '../migrations'
 );
 
-const files = fs.readdirSync(schemaDir)
-  .filter(file => file.endsWith('.sql'))
+const tableDir = path.join(schemaDir, 'tables');
+const rootFiles = fs.readdirSync(schemaDir)
+  .filter(file => file.endsWith('.sql') && file !== '999_support.sql')
   .sort();
+const tableFiles = fs.readdirSync(tableDir)
+  .filter(file => file.endsWith('.sql'))
+  .sort()
+  .map(file => path.join('tables', file));
+const supportFiles = fs.readdirSync(schemaDir)
+  .filter(file => file.endsWith('.sql') && file === '999_support.sql')
+  .sort();
+const files = [...rootFiles, ...tableFiles, ...supportFiles];
 
 const sql = files.map(file => {
   const content = fs.readFileSync(

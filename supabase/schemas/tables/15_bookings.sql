@@ -3,6 +3,8 @@ create table public.bookings (
   id              uuid primary key default gen_random_uuid(),
   trip_id         uuid not null references public.trips(id),
   operator_id     uuid not null references public.operators(id),
+  start_stop_id   uuid not null,
+  end_stop_id     uuid not null,
   booked_by       uuid not null references public.profiles(id),   -- who pressed the button
   customer_id     uuid references public.profiles(id),            -- set when channel = customer
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
@@ -10,7 +12,11 @@ create table public.bookings (
   passenger_name  text not null,
   passenger_phone text,
   status          booking_status not null default 'pending',
-  total_amount    numeric(10,2) not null,
+  total_amount    numeric(10,2) not null check (total_amount >= 0),
   expires_at      timestamptz,                                    -- pending holds expire
-  created_at      timestamptz not null default now()
+  created_at      timestamptz not null default now(),
+  unique (id, trip_id),
+  foreign key (trip_id, start_stop_id) references public.trip_stops(trip_id, id),
+  foreign key (trip_id, end_stop_id) references public.trip_stops(trip_id, id),
+  check (start_stop_id <> end_stop_id)
 );

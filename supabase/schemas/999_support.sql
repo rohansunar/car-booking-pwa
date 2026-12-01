@@ -43,6 +43,10 @@ create index on public.drivers (user_id);
 alter table public.agent_grants
   add constraint agent_grants_vehicle_fk foreign key (vehicle_id) references public.vehicles(id) on delete cascade;
 
+create index trip_stops_location_id_idx on public.trip_stops (location_id);
+create index locations_name_lower_idx on public.locations (lower(name));
+create index locations_city_lower_idx on public.locations (lower(city));
+create index trips_status_departure_idx on public.trips (status, departs_at);
 create index on public.trips (operator_id, departs_at);
 create index on public.trips (driver_user_id);
 
@@ -53,7 +57,9 @@ create index on public.bookings (booked_by);
 
 -- The unique partial index is what GUARANTEES no double-booking.
 
-create unique index booking_seats_one_active_seat on public.booking_seats (trip_id, seat_no) where active;
+create unique index booking_seats_one_active_seat_segment
+  on public.booking_seats (trip_id, seat_code, segment_no) where active;
+create index booking_seats_by_booking on public.booking_seats (booking_id);
 
 -- ---------- 8. PERMISSION HELPER FUNCTIONS --------------------------
 -- SECURITY DEFINER avoids RLS recursion; search_path is pinned for safety.
@@ -105,6 +111,10 @@ alter table agents            enable row level security;
 alter table agent_grants      enable row level security;
 alter table vehicles          enable row level security;
 alter table trips             enable row level security;
+alter table locations          enable row level security;
+alter table trip_stops        enable row level security;
+alter table trip_segments     enable row level security;
+alter table trip_seat_fares   enable row level security;
 alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
 alter table audit_log         enable row level security;
@@ -166,12 +176,36 @@ create policy vehicles_write on vehicles for all to authenticated
   using (has_operator_perm(operator_id, 'vehicles.manage'))
   with check (has_operator_perm(operator_id, 'vehicles.manage'));
 
+-- Shared locations are read-only to authenticated users; writes use trusted admin/service paths.
+create policy locations_select on locations for select to authenticated
+  using (exists (select 1 from trip_stops s join trips t on t.id = s.trip_id
+    where s.location_id = locations.id
+      and (t.status = 'scheduled' or is_operator_member(t.operator_id))));
+
 -- trips: scheduled trips are public to signed-in users
 create policy trips_select on trips for select to authenticated
   using (status = 'scheduled' or is_operator_member(operator_id) or driver_user_id = (select auth.uid()));
 create policy trips_write on trips for all to authenticated
   using (has_operator_perm(operator_id, 'trips.manage'))
   with check (has_operator_perm(operator_id, 'trips.manage'));
+create policy trip_stops_select on trip_stops for select to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and
+    (t.status = 'scheduled' or is_operator_member(t.operator_id))));
+create policy trip_stops_write on trip_stops for all to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
+  with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
+create policy trip_segments_select on trip_segments for select to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and
+    (t.status = 'scheduled' or is_operator_member(t.operator_id))));
+create policy trip_segments_write on trip_segments for all to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
+  with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
+create policy trip_seat_fares_select on trip_seat_fares for select to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and
+    (t.status = 'scheduled' or is_operator_member(t.operator_id))));
+create policy trip_seat_fares_write on trip_seat_fares for all to authenticated
+  using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
+  with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 
 -- bookings: READ only. All writes go through book_seats / cancel_booking.
 create policy bookings_select on bookings for select to authenticated
@@ -188,42 +222,150 @@ create policy audit_select on audit_log for select to authenticated
 -- ---------- 11. DRIVER VIEW (limited columns, own trips only) -------
 -- Drivers get NO policy on bookings. They read this view instead.
 create view public.driver_manifest as
-select t.id as trip_id, t.origin, t.destination, t.departs_at,
-       b.id as booking_id, b.passenger_name, b.passenger_phone, bs.seat_no
+select t.id as trip_id, t.origin, t.destination, t.departs_at, t.arrives_at,
+       b.id as booking_id, b.passenger_name, b.passenger_phone,
+       pickup.name as pickup_location,
+       dropoff.name as dropoff_location,
+       array_agg(distinct bs.seat_code order by bs.seat_code) as seats
 from trips t
-join bookings b       on b.trip_id = t.id and b.status = 'confirmed'
+join bookings b on b.trip_id = t.id and b.status = 'confirmed'
+join trip_stops start_stop on start_stop.id = b.start_stop_id
+join locations pickup on pickup.id = start_stop.location_id
+join trip_stops end_stop on end_stop.id = b.end_stop_id
+join locations dropoff on dropoff.id = end_stop.location_id
 join booking_seats bs on bs.booking_id = b.id and bs.active
-where t.driver_user_id = (select auth.uid());
+where t.driver_user_id = (select auth.uid())
+group by t.id, t.origin, t.destination, t.departs_at, t.arrives_at,
+         b.id, b.passenger_name, b.passenger_phone,
+         pickup.name, dropoff.name;
 revoke all on public.driver_manifest from anon;
 grant select on public.driver_manifest to authenticated;
 
 -- ---------- 12. RPCs (the ONLY write path for sensitive data) -------
--- Seats already taken on a trip (for the seat map) without exposing bookings.
-create function public.taken_seats(p_trip uuid) returns int[]
+-- Return pickup choices from this trip only, excluding its final stop.
+create function public.trip_pickup_points(p_trip uuid)
+returns table (stop_id uuid, stop_order int, name text, city text,
+               arrives_at timestamptz, departs_at timestamptz)
 language sql stable security definer set search_path = public as $$
-  select coalesce(array_agg(seat_no order by seat_no), '{}') from booking_seats where trip_id = p_trip and active;
+  select s.id, s.stop_order, l.name, l.city, s.arrives_at, s.departs_at
+  from trips t
+  join trip_stops s on s.trip_id = t.id
+  join locations l on l.id = s.location_id
+  where t.id = p_trip and t.status = 'scheduled'
+    and s.stop_order < (select max(last_stop.stop_order)
+                        from trip_stops last_stop where last_stop.trip_id = p_trip)
+    and (select count(*) from trip_segments seg
+         where seg.trip_id = p_trip and seg.segment_no >= s.stop_order
+           and seg.segment_no < (select max(last_stop.stop_order)
+                                 from trip_stops last_stop where last_stop.trip_id = p_trip))
+        = (select max(last_stop.stop_order) - s.stop_order
+           from trip_stops last_stop where last_stop.trip_id = p_trip)
+  order by s.stop_order;
 $$;
 
--- One function serves customers, agents and operator staff.
+-- Return only later stops on the same trip, so drop-off cannot precede pickup
+-- or come from a different route.
+create function public.trip_drop_points(p_trip uuid, p_pickup_stop uuid)
+returns table (stop_id uuid, stop_order int, name text, city text,
+               arrives_at timestamptz, departs_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select drop_stop.id, drop_stop.stop_order, l.name, l.city,
+         drop_stop.arrives_at, drop_stop.departs_at
+  from trips t
+  join trip_stops pickup on pickup.trip_id = t.id and pickup.id = p_pickup_stop
+  join trip_stops drop_stop on drop_stop.trip_id = t.id
+  join locations l on l.id = drop_stop.location_id
+  where t.id = p_trip and t.status = 'scheduled'
+    and drop_stop.stop_order > pickup.stop_order
+    and (select count(*) from trip_segments seg
+         where seg.trip_id = p_trip and seg.segment_no >= pickup.stop_order
+           and seg.segment_no < drop_stop.stop_order)
+        = drop_stop.stop_order - pickup.stop_order
+  order by drop_stop.stop_order;
+$$;
+
+-- Seats already occupied on any segment between the selected trip stops.
+create function public.taken_seats(p_trip uuid, p_from_stop uuid, p_to_stop uuid) returns text[]
+language sql stable security definer set search_path = public as $$
+  with route as (
+    select f.stop_order as from_order, t.stop_order as to_order
+    from trip_stops f join trip_stops t on t.trip_id = f.trip_id
+    where f.trip_id = p_trip and f.id = p_from_stop and t.id = p_to_stop
+  )
+  select coalesce(array_agg(distinct bs.seat_code order by bs.seat_code), '{}')
+  from route r join booking_seats bs
+    on bs.trip_id = p_trip and bs.active
+   and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
+$$;
+
+-- Reserve a set of seats over a selected portion of the trip.
+-- Each seat is inserted once for every segment traveled. The partial unique index
+-- makes overlapping seat reservations impossible, while allowing reuse after drop-off.
 create function public.book_seats(
-  p_trip uuid, p_seats int[], p_passenger_name text, p_passenger_phone text default null)
+  p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
+  p_passenger_name text, p_passenger_phone text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
   v_trip trips%rowtype;
-  v_seat_count int;
+  v_from_order int;
+  v_to_order int;
+  v_segment_count int;
+  v_fare_count int;
+  v_total numeric(10,2);
   v_channel booking_channel;
   v_agent uuid; v_customer uuid;
-  v_id uuid; s int;
+  v_id uuid;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
   if p_seats is null or cardinality(p_seats) = 0 then raise exception 'no seats selected'; end if;
+  if cardinality(p_seats) <> (select count(distinct selected.seat_code)
+                                from unnest(p_seats) as selected(seat_code)) then
+    raise exception 'duplicate seats selected';
+  end if;
 
-  select * into v_trip from trips where id = p_trip for update;       -- serialises bookings per trip
+  select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' or v_trip.departs_at <= now() then
     raise exception 'trip not bookable';
   end if;
-  select seat_count into v_seat_count from vehicles where id = v_trip.vehicle_id;
+
+  select stop_order into v_from_order from trip_stops
+   where trip_id = p_trip and id = p_from_stop;
+  if not found then raise exception 'invalid pickup stop'; end if;
+  select stop_order into v_to_order from trip_stops
+   where trip_id = p_trip and id = p_to_stop;
+  if not found or v_to_order <= v_from_order then raise exception 'invalid drop-off stop'; end if;
+
+  if exists (
+    select 1
+    from unnest(p_seats) as selected(seat_code)
+    where not exists (
+      select 1
+      from vehicles v
+      join vehicle_layouts vl on vl.seat_count = v.seat_count
+      cross join lateral jsonb_array_elements(vl.seat_rows) as layout_row(row_json)
+      cross join lateral jsonb_array_elements_text(layout_row.row_json) as layout_seat(seat_code)
+      where v.id = v_trip.vehicle_id
+        and layout_seat.seat_code = selected.seat_code
+        and layout_seat.seat_code <> 'D'
+    )
+  ) then raise exception 'one or more selected seats are not bookable'; end if;
+
+  select count(*) into v_segment_count from trip_segments
+   where trip_id = p_trip and segment_no >= v_from_order and segment_no < v_to_order;
+  if v_segment_count <> v_to_order - v_from_order then
+    raise exception 'trip route is missing one or more segments';
+  end if;
+
+  select count(*), coalesce(sum(f.price), 0)
+    into v_fare_count, v_total
+  from trip_seat_fares f
+  where f.trip_id = p_trip
+    and f.segment_no >= v_from_order and f.segment_no < v_to_order
+    and f.seat_code = any(p_seats);
+  if v_fare_count <> v_segment_count * cardinality(p_seats) then
+    raise exception 'fare is not configured for every selected seat and segment';
+  end if;
 
   if has_operator_perm(v_trip.operator_id, 'bookings.create') then
     v_channel := 'operator_staff';
@@ -233,26 +375,31 @@ begin
     v_channel := 'customer'; v_customer := v_uid;
   end if;
 
-  insert into bookings (trip_id, operator_id, booked_by, customer_id, agent_id, channel,
+  insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
+                        booked_by, customer_id, agent_id, channel,
                         passenger_name, passenger_phone, status, total_amount, expires_at)
-  values (p_trip, v_trip.operator_id, v_uid, v_customer, v_agent, v_channel,
+  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop,
+          v_uid, v_customer, v_agent, v_channel,
           p_passenger_name, p_passenger_phone,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
-          v_trip.price * cardinality(p_seats),
+          v_total,
           case when v_channel = 'customer' then now() + interval '10 minutes' end)
   returning id into v_id;
 
-  foreach s in array p_seats loop
-    if s < 1 or s > v_seat_count then raise exception 'invalid seat %', s; end if;
-    begin
-      insert into booking_seats (booking_id, trip_id, seat_no) values (v_id, p_trip, s);
-    exception when unique_violation then
-      raise exception 'seat % already taken', s;
-    end;
-  end loop;
+  begin
+    insert into booking_seats (booking_id, trip_id, seat_code, segment_no)
+    select v_id, p_trip, seat_code, segment_no
+    from unnest(p_seats) as selected(seat_code)
+    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
+  exception when unique_violation then
+    raise exception 'one or more selected seats are already booked for part of this route';
+  end;
 
   insert into audit_log (actor_id, action, entity, entity_id, detail)
-  values (v_uid, 'booking.create', 'booking', v_id, jsonb_build_object('channel', v_channel, 'seats', p_seats));
+  values (v_uid, 'booking.create', 'booking', v_id,
+          jsonb_build_object('channel', v_channel, 'seats', p_seats,
+                             'from_stop', p_from_stop, 'to_stop', p_to_stop,
+                             'total_amount', v_total));
   return v_id;
 end $$;
 
@@ -345,7 +492,9 @@ end $$;
 -- Lock down function execution: signed-in users only, never anon.
 revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
-  public.agent_can_book(uuid,uuid), public.taken_seats(uuid), public.book_seats(uuid,int[],text,text),
+  public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
+  public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
+  public.book_seats(uuid,uuid,uuid,text[],text,text),
   public.cancel_booking(uuid), public.release_expired_bookings(), public.create_operator(text),
   public.review_operator(uuid,operator_status), public.create_invitation(uuid,text,uuid),
   public.accept_invitation(text)
@@ -353,7 +502,9 @@ from public, anon;
 
 grant execute on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
-  public.agent_can_book(uuid,uuid), public.taken_seats(uuid), public.book_seats(uuid,int[],text,text),
+  public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
+  public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
+  public.book_seats(uuid,uuid,uuid,text[],text,text),
   public.cancel_booking(uuid), public.create_operator(text), public.review_operator(uuid,operator_status),
   public.create_invitation(uuid,text,uuid), public.accept_invitation(text)
 to authenticated;

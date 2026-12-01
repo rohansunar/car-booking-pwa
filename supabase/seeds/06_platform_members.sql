@@ -1,0 +1,4 @@
+-- Bootstrap the first platform administrator manually after signing in once.
+-- Replace the UUID with your auth.users id.
+-- insert into platform_members (user_id, role_id)
+-- select '<YOUR-AUTH-USER-UUID>', id from roles where name = 'Super Admin';
