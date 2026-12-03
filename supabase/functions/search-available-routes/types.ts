@@ -21,6 +21,7 @@ export type StopRow = {
 export type LocationRow = { id: string; name: string; city: string };
 
 export type VehicleRow = { id: string; plate_no: string; seat_count: number };
+export type OperatorRow = { id: string; name: string };
 
 export type LayoutRow = { seat_count: number; seat_rows: unknown };
 
@@ -38,27 +39,33 @@ export type SearchInput = {
   timeZone?: unknown;
 };
 
-export type SeatOption = { seat_code: string; total_price: number };
+export type RouteCandidate = {
+  trip: TripRow;
+  pickup: StopRow;
+  dropoff: StopRow;
+  pickupAt: string;
+};
+
+export type RouteInventory = {
+  operatorsById: Map<string, OperatorRow>;
+  vehiclesById: Map<string, VehicleRow>;
+  layoutsByCapacity: Map<number, LayoutRow>;
+  segmentsByTrip: Map<string, Set<number>>;
+  faresByTrip: Map<string, Map<number, Map<string, number>>>;
+  reservationsByTrip: Map<string, Map<number, Map<string, boolean>>>;
+};
 
 export type RouteResult = {
   trip_id: string;
   operator_id: string;
+  operator_name: string;
   vehicle_id: string;
+  vehicle_name: string;
   plate_no: string;
   trip_origin: string;
   trip_destination: string;
   trip_departs_at: string;
   trip_arrives_at: string;
   pickup_stop_id: string;
-  pickup_point: string;
-  pickup_city: string;
-  pickup_order: number;
-  pickup_at: string;
-  dropoff_stop_id: string;
-  dropoff_point: string;
-  dropoff_city: string;
-  dropoff_order: number;
-  dropoff_at: string;
   available_seat_count: number;
-  available_seats: SeatOption[];
 };

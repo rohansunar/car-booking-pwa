@@ -3,5 +3,6 @@
 insert into public.locations (name, city) values
   ('Darjeeling', 'Darjeeling'),
   ('Ghoom Station', 'Ghoom'),
+  ('Kurseong', 'Kurseong'),
   ('Siliguri', 'Siliguri')
 on conflict (name, city) do nothing;

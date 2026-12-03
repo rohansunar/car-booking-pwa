@@ -1,0 +1,842 @@
+{
+  "_meta": {
+    "description": "Reference fixture showing representative rows for every public table in the RideBook schema.",
+    "not_a_supabase_seed": true,
+    "currency": "INR",
+    "auth_users_note": "profiles.id must match an existing auth.users.id. New profile/customer rows are normally created by the auth trigger.",
+    "booking_demo": "Booking B uses seat 1A from Ghoom to Kurseong and booking C reuses 1A from Kurseong to Siliguri; their segment reservations do not overlap.",
+    "load_order": [
+      "permissions",
+      "roles",
+      "role_permissions",
+      "profiles",
+      "customers",
+      "platform_members",
+      "operators",
+      "operator_members",
+      "locations",
+      "vehicle_layouts",
+      "vehicles",
+      "trips",
+      "trip_stops",
+      "trip_segments",
+      "trip_seat_fares",
+      "agents",
+      "agent_grants",
+      "drivers",
+      "invitations",
+      "bookings",
+      "booking_seats",
+      "audit_log"
+    ]
+  },
+  "profiles": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "full_name": "Sample Platform Admin",
+      "avatar_url": null,
+      "phone": "+91-90000-00010",
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "full_name": "Sample Operator Owner",
+      "avatar_url": null,
+      "phone": "+91-90000-00011",
+      "created_at": "2026-11-30T10:05:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "full_name": "Sample Driver",
+      "avatar_url": null,
+      "phone": "+91-90000-00012",
+      "created_at": "2026-11-30T10:10:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "full_name": "Sample Booking Agent",
+      "avatar_url": null,
+      "phone": "+91-90000-00013",
+      "created_at": "2026-11-30T10:15:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000005",
+      "full_name": "Anaya Das",
+      "avatar_url": null,
+      "phone": "+91-90000-00001",
+      "created_at": "2026-11-30T10:20:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000006",
+      "full_name": "Rohan Sen",
+      "avatar_url": null,
+      "phone": "+91-90000-00002",
+      "created_at": "2026-11-30T10:25:00+05:30"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000007",
+      "full_name": "Mira Rai",
+      "avatar_url": null,
+      "phone": "+91-90000-00003",
+      "created_at": "2026-11-30T10:30:00+05:30"
+    }
+  ],
+  "customers": [
+    {
+      "id": "10000000-0000-4000-8000-000000000005"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000006"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000007"
+    }
+  ],
+  "permissions": [
+    {
+      "key": "operators.review",
+      "scope": "platform",
+      "description": "Approve / suspend operators"
+    },
+    {
+      "key": "platform_staff.manage",
+      "scope": "platform",
+      "description": "Manage admin staff"
+    },
+    {
+      "key": "users.view",
+      "scope": "platform",
+      "description": "View user profiles"
+    },
+    {
+      "key": "bookings.view_all",
+      "scope": "platform",
+      "description": "View all bookings"
+    },
+    {
+      "key": "operator.manage",
+      "scope": "operator",
+      "description": "Edit operator details"
+    },
+    {
+      "key": "staff.view",
+      "scope": "operator",
+      "description": "View operator staff"
+    },
+    {
+      "key": "staff.manage",
+      "scope": "operator",
+      "description": "Invite / change / remove staff"
+    },
+    {
+      "key": "vehicles.manage",
+      "scope": "operator",
+      "description": "Manage vehicles"
+    },
+    {
+      "key": "trips.manage",
+      "scope": "operator",
+      "description": "Create / edit trips"
+    },
+    {
+      "key": "bookings.view",
+      "scope": "operator",
+      "description": "View operator bookings"
+    },
+    {
+      "key": "bookings.create",
+      "scope": "operator",
+      "description": "Create bookings on behalf of passengers"
+    },
+    {
+      "key": "bookings.cancel",
+      "scope": "operator",
+      "description": "Cancel bookings"
+    },
+    {
+      "key": "drivers.manage",
+      "scope": "operator",
+      "description": "Manage drivers"
+    },
+    {
+      "key": "agents.manage",
+      "scope": "operator",
+      "description": "Manage agent grants"
+    }
+  ],
+  "roles": [
+    {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "scope": "platform",
+      "operator_id": null,
+      "name": "Super Admin",
+      "is_system": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000002",
+      "scope": "platform",
+      "operator_id": null,
+      "name": "Support",
+      "is_system": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000003",
+      "scope": "platform",
+      "operator_id": null,
+      "name": "Reviewer",
+      "is_system": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000004",
+      "scope": "operator",
+      "operator_id": null,
+      "name": "Owner",
+      "is_system": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000005",
+      "scope": "operator",
+      "operator_id": null,
+      "name": "Manager",
+      "is_system": true
+    },
+    {
+      "id": "30000000-0000-4000-8000-000000000006",
+      "scope": "operator",
+      "operator_id": null,
+      "name": "Booking Clerk",
+      "is_system": true
+    }
+  ],
+  "role_permissions": [
+    {
+      "role_id": "30000000-0000-4000-8000-000000000001",
+      "permission_key": "operators.review"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000001",
+      "permission_key": "platform_staff.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000001",
+      "permission_key": "users.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000001",
+      "permission_key": "bookings.view_all"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000002",
+      "permission_key": "users.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000002",
+      "permission_key": "bookings.view_all"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000003",
+      "permission_key": "operators.review"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "operator.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "staff.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "staff.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "vehicles.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "trips.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "bookings.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "bookings.create"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "bookings.cancel"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "drivers.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "permission_key": "agents.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "staff.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "vehicles.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "trips.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "bookings.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "bookings.create"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "bookings.cancel"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "drivers.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "permission_key": "agents.manage"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000006",
+      "permission_key": "bookings.view"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000006",
+      "permission_key": "bookings.create"
+    },
+    {
+      "role_id": "30000000-0000-4000-8000-000000000006",
+      "permission_key": "bookings.cancel"
+    }
+  ],
+  "platform_members": [
+    {
+      "user_id": "10000000-0000-4000-8000-000000000001",
+      "role_id": "30000000-0000-4000-8000-000000000001",
+      "status": "active",
+      "created_at": "2026-11-30T10:00:00+05:30"
+    }
+  ],
+  "operators": [
+    {
+      "id": "20000000-0000-4000-8000-000000000001",
+      "name": "Himalayan Sample Travels",
+      "owner_id": "10000000-0000-4000-8000-000000000002",
+      "status": "approved",
+      "created_at": "2026-11-30T10:05:00+05:30"
+    }
+  ],
+  "operator_members": [
+    {
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "user_id": "10000000-0000-4000-8000-000000000002",
+      "role_id": "30000000-0000-4000-8000-000000000004",
+      "status": "active",
+      "created_at": "2026-11-30T10:05:00+05:30"
+    }
+  ],
+  "invitations": [
+    {
+      "id": "90000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "kind": "staff",
+      "role_id": "30000000-0000-4000-8000-000000000005",
+      "token_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expires_at": "2026-12-07T10:00:00+05:30",
+      "accepted_by": null,
+      "accepted_at": null,
+      "created_by": "10000000-0000-4000-8000-000000000002"
+    },
+    {
+      "id": "90000000-0000-4000-8000-000000000002",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "kind": "driver",
+      "role_id": null,
+      "token_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expires_at": "2026-12-07T10:05:00+05:30",
+      "accepted_by": null,
+      "accepted_at": null,
+      "created_by": "10000000-0000-4000-8000-000000000002"
+    }
+  ],
+  "drivers": [
+    {
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "user_id": "10000000-0000-4000-8000-000000000003",
+      "license_no": "WB-DR-2026-001",
+      "status": "active"
+    }
+  ],
+  "agents": [
+    {
+      "user_id": "10000000-0000-4000-8000-000000000004",
+      "status": "active"
+    }
+  ],
+  "agent_grants": [
+    {
+      "id": "a0000000-0000-4000-8000-000000000001",
+      "agent_id": "10000000-0000-4000-8000-000000000004",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "vehicle_id": "40000000-0000-4000-8000-000000000001",
+      "can_book": true,
+      "commission_pct": 5.0,
+      "status": "active"
+    }
+  ],
+  "vehicle_layouts": [
+    {
+      "seat_count": 5,
+      "seat_rows": [
+        [
+          "1A",
+          "D"
+        ],
+        [
+          "2A",
+          "2B",
+          "2C"
+        ]
+      ]
+    },
+    {
+      "seat_count": 7,
+      "seat_rows": [
+        [
+          "1A",
+          "D"
+        ],
+        [
+          "2A",
+          "2B",
+          "2C"
+        ],
+        [
+          "3A",
+          "3B"
+        ]
+      ]
+    },
+    {
+      "seat_count": 9,
+      "seat_rows": [
+        [
+          "1A",
+          "D"
+        ],
+        [
+          "2A",
+          "2B",
+          "2C"
+        ],
+        [
+          "3A",
+          "3B",
+          "3C",
+          "3D"
+        ]
+      ]
+    },
+    {
+      "seat_count": 10,
+      "seat_rows": [
+        [
+          "1A",
+          "1B",
+          "D"
+        ],
+        [
+          "2A",
+          "2B",
+          "2C",
+          "2D"
+        ],
+        [
+          "3A",
+          "3B",
+          "3C",
+          "3D"
+        ]
+      ]
+    },
+    {
+      "seat_count": 14,
+      "seat_rows": [
+        [
+          "1A",
+          "D"
+        ],
+        [
+          "2A",
+          "2B",
+          "2C",
+          "2D"
+        ],
+        [
+          "3A",
+          "3B",
+          "3C",
+          "3D"
+        ],
+        [
+          "4A",
+          "4B",
+          "4C"
+        ],
+        [
+          "5A",
+          "5B",
+          "5C"
+        ]
+      ]
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "40000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "plate_no": "WB-73A-1001",
+      "seat_count": 5
+    }
+  ],
+  "trips": [
+    {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "vehicle_id": "40000000-0000-4000-8000-000000000001",
+      "driver_user_id": "10000000-0000-4000-8000-000000000003",
+      "origin": "Darjeeling",
+      "destination": "Siliguri",
+      "departs_at": "2026-12-05T06:00:00+05:30",
+      "arrives_at": "2026-12-05T10:30:00+05:30",
+      "status": "scheduled"
+    }
+  ],
+  "locations": [
+    {
+      "id": "60000000-0000-4000-8000-000000000001",
+      "name": "Darjeeling",
+      "city": "Darjeeling",
+      "address": "Darjeeling Town Taxi Stand",
+      "latitude": 27.041,
+      "longitude": 88.2663,
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000002",
+      "name": "Ghoom Station",
+      "city": "Ghoom",
+      "address": "Ghoom Railway Station",
+      "latitude": 27.0096,
+      "longitude": 88.2636,
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000003",
+      "name": "Kurseong",
+      "city": "Kurseong",
+      "address": "Kurseong Motor Stand",
+      "latitude": 26.882,
+      "longitude": 88.277,
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000004",
+      "name": "Siliguri",
+      "city": "Siliguri",
+      "address": "Siliguri Junction",
+      "latitude": 26.7085,
+      "longitude": 88.4289,
+      "created_at": "2026-11-30T10:00:00+05:30"
+    }
+  ],
+  "trip_stops": [
+    {
+      "id": "70000000-0000-4000-8000-000000000001",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "location_id": "60000000-0000-4000-8000-000000000001",
+      "stop_order": 1,
+      "arrives_at": null,
+      "departs_at": "2026-12-05T06:00:00+05:30"
+    },
+    {
+      "id": "70000000-0000-4000-8000-000000000002",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "location_id": "60000000-0000-4000-8000-000000000002",
+      "stop_order": 2,
+      "arrives_at": "2026-12-05T06:30:00+05:30",
+      "departs_at": "2026-12-05T06:40:00+05:30"
+    },
+    {
+      "id": "70000000-0000-4000-8000-000000000003",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "location_id": "60000000-0000-4000-8000-000000000003",
+      "stop_order": 3,
+      "arrives_at": "2026-12-05T08:00:00+05:30",
+      "departs_at": "2026-12-05T08:10:00+05:30"
+    },
+    {
+      "id": "70000000-0000-4000-8000-000000000004",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "location_id": "60000000-0000-4000-8000-000000000004",
+      "stop_order": 4,
+      "arrives_at": "2026-12-05T10:30:00+05:30",
+      "departs_at": null
+    }
+  ],
+  "trip_segments": [
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 1,
+      "from_stop_order": 1,
+      "to_stop_order": 2
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 2,
+      "from_stop_order": 2,
+      "to_stop_order": 3
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 3,
+      "from_stop_order": 3,
+      "to_stop_order": 4
+    }
+  ],
+  "trip_seat_fares": [
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 1,
+      "seat_code": "1A",
+      "price": 600
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 1,
+      "seat_code": "2A",
+      "price": 650
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 1,
+      "seat_code": "2B",
+      "price": 600
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 1,
+      "seat_code": "2C",
+      "price": 575
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 2,
+      "seat_code": "1A",
+      "price": 500
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 2,
+      "seat_code": "2A",
+      "price": 550
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 2,
+      "seat_code": "2B",
+      "price": 500
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 2,
+      "seat_code": "2C",
+      "price": 475
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 3,
+      "seat_code": "1A",
+      "price": 700
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 3,
+      "seat_code": "2A",
+      "price": 750
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 3,
+      "seat_code": "2B",
+      "price": 700
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "segment_no": 3,
+      "seat_code": "2C",
+      "price": 675
+    }
+  ],
+  "bookings": [
+    {
+      "id": "80000000-0000-4000-8000-000000000001",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "start_stop_id": "70000000-0000-4000-8000-000000000001",
+      "end_stop_id": "70000000-0000-4000-8000-000000000004",
+      "booked_by": "10000000-0000-4000-8000-000000000005",
+      "customer_id": "10000000-0000-4000-8000-000000000005",
+      "agent_id": null,
+      "channel": "customer",
+      "passenger_name": "Anaya Das",
+      "passenger_phone": "+91-90000-00001",
+      "status": "confirmed",
+      "total_amount": 1950,
+      "expires_at": null,
+      "created_at": "2026-12-01T09:00:00+05:30"
+    },
+    {
+      "id": "80000000-0000-4000-8000-000000000002",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "start_stop_id": "70000000-0000-4000-8000-000000000002",
+      "end_stop_id": "70000000-0000-4000-8000-000000000003",
+      "booked_by": "10000000-0000-4000-8000-000000000006",
+      "customer_id": "10000000-0000-4000-8000-000000000006",
+      "agent_id": null,
+      "channel": "customer",
+      "passenger_name": "Rohan Sen",
+      "passenger_phone": "+91-90000-00002",
+      "status": "confirmed",
+      "total_amount": 500,
+      "expires_at": null,
+      "created_at": "2026-12-01T09:05:00+05:30"
+    },
+    {
+      "id": "80000000-0000-4000-8000-000000000003",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "operator_id": "20000000-0000-4000-8000-000000000001",
+      "start_stop_id": "70000000-0000-4000-8000-000000000003",
+      "end_stop_id": "70000000-0000-4000-8000-000000000004",
+      "booked_by": "10000000-0000-4000-8000-000000000007",
+      "customer_id": "10000000-0000-4000-8000-000000000007",
+      "agent_id": null,
+      "channel": "customer",
+      "passenger_name": "Mira Rai",
+      "passenger_phone": "+91-90000-00003",
+      "status": "confirmed",
+      "total_amount": 700,
+      "expires_at": null,
+      "created_at": "2026-12-01T09:10:00+05:30"
+    }
+  ],
+  "booking_seats": [
+    {
+      "id": "b0000000-0000-4000-8000-000000000001",
+      "booking_id": "80000000-0000-4000-8000-000000000001",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "seat_code": "2A",
+      "segment_no": 1,
+      "active": true
+    },
+    {
+      "id": "b0000000-0000-4000-8000-000000000002",
+      "booking_id": "80000000-0000-4000-8000-000000000001",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "seat_code": "2A",
+      "segment_no": 2,
+      "active": true
+    },
+    {
+      "id": "b0000000-0000-4000-8000-000000000003",
+      "booking_id": "80000000-0000-4000-8000-000000000001",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "seat_code": "2A",
+      "segment_no": 3,
+      "active": true
+    },
+    {
+      "id": "b0000000-0000-4000-8000-000000000004",
+      "booking_id": "80000000-0000-4000-8000-000000000002",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "seat_code": "1A",
+      "segment_no": 2,
+      "active": true
+    },
+    {
+      "id": "b0000000-0000-4000-8000-000000000005",
+      "booking_id": "80000000-0000-4000-8000-000000000003",
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "seat_code": "1A",
+      "segment_no": 3,
+      "active": true
+    }
+  ],
+  "audit_log": [
+    {
+      "id": 10001,
+      "actor_id": "10000000-0000-4000-8000-000000000005",
+      "action": "booking.create",
+      "entity": "booking",
+      "entity_id": "80000000-0000-4000-8000-000000000001",
+      "detail": {
+        "channel": "customer",
+        "seats": [
+          "2A"
+        ],
+        "from_stop": "70000000-0000-4000-8000-000000000001",
+        "to_stop": "70000000-0000-4000-8000-000000000004",
+        "total_amount": 1950
+      },
+      "created_at": "2026-12-01T09:00:00+05:30"
+    },
+    {
+      "id": 10002,
+      "actor_id": "10000000-0000-4000-8000-000000000006",
+      "action": "booking.create",
+      "entity": "booking",
+      "entity_id": "80000000-0000-4000-8000-000000000002",
+      "detail": {
+        "channel": "customer",
+        "seats": [
+          "1A"
+        ],
+        "from_stop": "70000000-0000-4000-8000-000000000002",
+        "to_stop": "70000000-0000-4000-8000-000000000003",
+        "total_amount": 500
+      },
+      "created_at": "2026-12-01T09:05:00+05:30"
+    },
+    {
+      "id": 10003,
+      "actor_id": "10000000-0000-4000-8000-000000000007",
+      "action": "booking.create",
+      "entity": "booking",
+      "entity_id": "80000000-0000-4000-8000-000000000003",
+      "detail": {
+        "channel": "customer",
+        "seats": [
+          "1A"
+        ],
+        "from_stop": "70000000-0000-4000-8000-000000000003",
+        "to_stop": "70000000-0000-4000-8000-000000000004",
+        "total_amount": 700
+      },
+      "created_at": "2026-12-01T09:10:00+05:30"
+    }
+  ]
+}
