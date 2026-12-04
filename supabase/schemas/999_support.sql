@@ -1,5 +1,21 @@
 -- Functions, indexes, constraints, policies, views, and RPCs.
 
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, full_name, avatar_url, phone)
+  values (new.id, new.raw_user_meta_data->>'full_name',
+          new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'phone');
+  insert into customers (id, name, phone, email)
+  values (new.id, coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), new.email, 'Customer'),
+          new.raw_user_meta_data->>'phone', new.email);
+  return new;
+end $$;
+
+create index customers_email_lower_idx on public.customers (lower(email));
+create index customers_phone_normalized_idx on public.customers
+  (regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'));
+
 alter table public.roles
   add constraint roles_operator_fk foreign key (operator_id) references public.operators(id) on delete cascade;
 
@@ -172,13 +188,14 @@ create view public.driver_manifest as
 select t.id as trip_id, t.origin, t.destination,
        coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone) as departs_at,
        coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone) as arrives_at,
-       b.id as booking_id, b.passenger_name, b.passenger_phone,
+       b.id as booking_id, c.name as passenger_name, c.phone as passenger_phone,
        pickup.name as pickup_location,
        dropoff.name as dropoff_location,
        array_agg(distinct bs.seat_code order by bs.seat_code) as seats,
        b.service_date
 from trips t
 join bookings b on b.trip_id = t.id and b.status = 'confirmed'
+join public.customers c on c.id = b.customer_id
 join trip_stops start_stop on start_stop.id = b.start_stop_id
 join locations pickup on pickup.id = start_stop.location_id
 join trip_stops end_stop on end_stop.id = b.end_stop_id
@@ -188,7 +205,7 @@ where t.driver_user_id = (select auth.uid())
 group by t.id, t.origin, t.destination,
          coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone),
          coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone),
-         b.id, b.passenger_name, b.passenger_phone,
+         b.id, c.name, c.phone,
          pickup.name, dropoff.name, b.service_date;
 revoke all on public.driver_manifest from anon;
 grant select on public.driver_manifest to authenticated;
@@ -245,6 +262,52 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
+-- Reuse customer records by normalized phone or email while serializing concurrent inserts.
+create function public.find_or_create_customer(p_name text, p_phone text, p_email text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := nullif(trim(p_name), '');
+  v_phone text := nullif(trim(p_phone), '');
+  v_phone_key text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g'), '');
+  v_email text := nullif(lower(trim(p_email)), '');
+  v_key text;
+  v_matches uuid[];
+  v_customer uuid;
+begin
+  if v_name is null then raise exception 'customer name is required'; end if;
+
+  for v_key in
+    select lock_key from unnest(array[
+      case when v_phone_key is not null then 'phone:' || v_phone_key end,
+      case when v_email is not null then 'email:' || v_email end
+    ]) as locks(lock_key)
+    where lock_key is not null order by lock_key
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
+  end loop;
+
+  select array_agg(distinct c.id) into v_matches
+  from customers c
+  where (v_phone_key is not null and regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') = v_phone_key)
+     or (v_email is not null and lower(c.email) = v_email);
+
+  if coalesce(cardinality(v_matches), 0) > 1 then
+    raise exception 'customer phone and email belong to different records';
+  elsif cardinality(v_matches) = 1 then
+    v_customer := v_matches[1];
+    update customers set name = v_name,
+      phone = coalesce(v_phone, phone), email = coalesce(v_email, email)
+    where id = v_customer;
+    return v_customer;
+  end if;
+
+  insert into customers (name, phone, email)
+  values (v_name, v_phone, v_email)
+  returning id into v_customer;
+  return v_customer;
+end $$;
+
+revoke all on function public.find_or_create_customer(text,text,text) from public, anon, authenticated;
 create function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
@@ -261,7 +324,7 @@ declare
   v_fare_count int;
   v_total numeric(10,2);
   v_channel booking_channel;
-  v_agent uuid; v_customer uuid;
+  v_agent uuid; v_contact_customer uuid;
   v_id uuid;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
@@ -337,15 +400,16 @@ begin
   elsif agent_can_book(v_trip.operator_id, v_trip.vehicle_id) then
     v_channel := 'agent'; v_agent := v_uid;
   else
-    v_channel := 'customer'; v_customer := v_uid;
+    v_channel := 'customer';
   end if;
+
+  v_contact_customer := public.find_or_create_customer(p_passenger_name, p_passenger_phone, null);
 
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
                         service_date, booked_by, customer_id, agent_id, channel,
-                        passenger_name, passenger_phone, status, total_amount, expires_at)
+                        status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
-          v_uid, v_customer, v_agent, v_channel,
-          p_passenger_name, p_passenger_phone,
+          v_uid, v_contact_customer, v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
           case when v_channel = 'customer' then now() + interval '10 minutes' end)
@@ -367,6 +431,7 @@ begin
                              'total_amount', v_total));
   return v_id;
 end $$;
+
 
 create function public.cancel_booking(p_booking uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -471,7 +536,7 @@ to authenticated;
 
 create function public.book_guest_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
-  p_passenger_name text, p_passenger_phone text, p_service_date date)
+  p_customer_name text, p_customer_phone text, p_customer_email text, p_service_date date)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_trip trips%rowtype;
@@ -481,13 +546,17 @@ declare
   v_segment_count int;
   v_fare_count int;
   v_total numeric(10,2);
+  v_customer uuid;
   v_id uuid;
 begin
   if p_seats is null or cardinality(p_seats) = 0 then raise exception 'no seats selected'; end if;
   if cardinality(p_seats) <> (select count(distinct seat_code) from unnest(p_seats) as s(seat_code)) then
     raise exception 'duplicate seats selected';
   end if;
-  if nullif(trim(p_passenger_name), '') is null then raise exception 'customer name is required'; end if;
+  if nullif(trim(p_customer_name), '') is null then raise exception 'customer name is required'; end if;
+  if nullif(trim(p_customer_phone), '') is null or nullif(trim(p_customer_email), '') is null then
+    raise exception 'customer phone and email are required';
+  end if;
 
   select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
@@ -541,12 +610,12 @@ begin
     raise exception 'fare is not configured for every selected seat and route';
   end if;
 
+  v_customer := public.find_or_create_customer(p_customer_name, p_customer_phone, p_customer_email);
+
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id, service_date,
-                        booked_by, customer_id, channel, passenger_name, passenger_phone,
-                        status, total_amount, expires_at)
+                        booked_by, customer_id, channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
-          null, null, 'customer', trim(p_passenger_name), nullif(trim(p_passenger_phone), ''),
-          'pending', v_total, now() + interval '10 minutes')
+          null, v_customer, 'customer', 'pending', v_total, now() + interval '10 minutes')
   returning id into v_id;
 
   begin
@@ -566,8 +635,8 @@ begin
   return v_id;
 end $$;
 
-revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,date) from public, anon, authenticated;
-grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,date) to service_role;
+revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) from public, anon, authenticated;
+grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) to service_role;
 
 create function public.submit_guest_booking_payment(p_booking uuid, p_utr text)
 returns uuid language plpgsql security definer set search_path = public as $$

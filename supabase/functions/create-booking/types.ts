@@ -5,7 +5,8 @@ export type CreateBookingInput = {
   travel_date: string;
   seat_codes: string[];
   customer_name: string;
-  customer_phone: string | null;
+  customer_phone: string;
+  customer_email: string;
 };
 
 export type BookingWriter = {

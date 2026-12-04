@@ -1,6 +1,6 @@
 -- Search demo for Darjeeling -> Siliguri, departing two days after db reset.
 -- db reset starts with no signed-up users, so create a local demo auth user when
--- no profile is available. Profile and customer rows must be created manually.
+-- no profile is available. The auth trigger creates its profile and customer.
 
 do $$
 declare
@@ -118,10 +118,14 @@ begin
   ) as fares(from_stop_order, to_stop_order, seat_code, price)
   on conflict (trip_id, from_stop_order, to_stop_order, seat_code) do update set price = excluded.price;
 
+  insert into public.customers (id, name)
+  values ('90000000-0000-4000-8000-000000000001', 'Sample Seat Layout Booking')
+  on conflict (id) do update set name = excluded.name;
+
   -- Reserve 2A only from stop 2 onward to demonstrate partial-route availability.
   insert into public.bookings (
-    id, trip_id, operator_id, start_stop_id, end_stop_id, service_date, booked_by,
-    channel, passenger_name, status, total_amount
+    id, trip_id, operator_id, start_stop_id, end_stop_id, service_date, booked_by, customer_id,
+    channel, status, total_amount
   ) values (
     '80000000-0000-4000-8000-000000000001',
     '50000000-0000-4000-8000-000000000001',
@@ -130,13 +134,14 @@ begin
     '70000000-0000-4000-8000-000000000004',
     sample_service_date,
     sample_owner_id,
-    'operator_staff', 'Sample Seat Layout Booking', 'confirmed', 1200
+    '90000000-0000-4000-8000-000000000001',
+    'operator_staff', 'confirmed', 1200
   ) on conflict (id) do update
     set trip_id = excluded.trip_id, operator_id = excluded.operator_id,
         start_stop_id = excluded.start_stop_id, end_stop_id = excluded.end_stop_id,
         service_date = excluded.service_date,
         booked_by = excluded.booked_by, channel = excluded.channel,
-        passenger_name = excluded.passenger_name, status = excluded.status,
+        customer_id = excluded.customer_id, status = excluded.status,
         total_amount = excluded.total_amount, expires_at = null;
 
   update public.booking_seats

@@ -78,7 +78,8 @@ curl --location --request POST 'http://127.0.0.1:54321/functions/v1/create-booki
     "travel_date": "2026-12-06",
     "seat_codes": ["1A", "1B"],
     "customer_name": "Sample Customer",
-    "customer_phone": "+911234567890"
+    "customer_phone": "+911234567890",
+    "customer_email": "sample@example.com"
   }'
 ```
 
@@ -100,4 +101,4 @@ curl --location --request POST 'http://127.0.0.1:54321/functions/v1/submit-booki
 
 On successful submission, the booking becomes `confirmed` and the response reports `payment_status: "submitted"`. The UPI transaction ID must be unique. The database accepts the customer's reference; without a payment gateway it cannot verify that funds arrived, so `submitted` must not be treated as `verified`. Expired holds and duplicate transaction IDs are rejected.
 
-The current booking schema stores one lead customer's name and phone on the booking, even when multiple seats are selected.
+Customer name, phone, and email are stored once in `customers`; a booking references that customer. The booking function reuses a record when the normalized phone or email matches, and rejects contact details that match two different customer records.

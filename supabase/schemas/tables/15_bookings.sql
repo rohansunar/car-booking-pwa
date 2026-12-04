@@ -7,11 +7,9 @@ create table public.bookings (
   end_stop_id     uuid not null,
   service_date    date not null,
   booked_by       uuid references public.profiles(id),            -- null for guest bookings
-  customer_id     uuid references public.profiles(id),            -- set when channel = customer
+  customer_id     uuid not null references public.customers(id),
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
   channel         booking_channel not null,
-  passenger_name  text not null,
-  passenger_phone text,
   status          booking_status not null default 'pending',
   total_amount    numeric(10,2) not null check (total_amount >= 0),
   upi_transaction_id text unique,

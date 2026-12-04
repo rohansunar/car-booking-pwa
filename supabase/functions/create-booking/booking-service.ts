@@ -15,8 +15,9 @@ export class BookingService implements BookingWriter {
       p_from_stop: input.pickup_stop_id,
       p_to_stop: input.dropoff_stop_id,
       p_seats: input.seat_codes,
-      p_passenger_name: input.customer_name,
-      p_passenger_phone: input.customer_phone,
+      p_customer_name: input.customer_name,
+      p_customer_phone: input.customer_phone,
+      p_customer_email: input.customer_email,
       p_service_date: input.travel_date,
     });
     if (error) throw error;
