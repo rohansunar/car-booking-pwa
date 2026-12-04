@@ -15,7 +15,7 @@ npx supabase db push --include-seed --remote
   2. Make an HTTP request:
 
   curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/get-products' \
-    --header 'apiKey: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' \
+    --header 'apiKey: sb_publishable_' \
     --data '{"name":"Functions"}'
 
 */
@@ -50,15 +50,42 @@ Apply database migrations before deploying the Edge Function. Use `supabase migr
 
 # Get one vehicle's seat layout
 
-The `get-vehicle-seat-layout` Edge Function returns the configured seat rows and booking status for one segment of the selected trip. Status is per segment because a seat can be reused after a passenger exits.
+The `get-vehicle-seat` Edge Function returns the configured seat rows and booking status for one segment of the selected trip. Status is per segment because a seat can be reused after a passenger exits.
 
 ```sh
-curl --get 'http://127.0.0.1:54321/functions/v1/get-vehicle-seat-layout' \
-  --data-urlencode 'vehicleId=40000000-0000-4000-8000-000000000001' \
-  --data-urlencode 'tripId=50000000-0000-4000-8000-000000000001' \
-  --data-urlencode "travelDate=$(TZ=Asia/Kolkata date -d '+2 days' +%F)" \
-  --data-urlencode 'fromStopOrder=1' \
-  --data-urlencode 'toStopOrder=2'
+curl --get 'http://127.0.0.1:54321/functions/v1/get-vehicle-seat' \
+  --data-urlencode 'vehicle_id=40000000-0000-4000-8000-000000000001' \
+  --data-urlencode 'trip_id=50000000-0000-4000-8000-000000000001' \
+  --data-urlencode "travel_date=$(TZ=Asia/Kolkata date -d '+2 days' +%F)" \
+  --data-urlencode 'from_stop_order=1' \
+  --data-urlencode 'to_stop_order=2'
 ```
 
 The response contains the physical `seat_rows` and a consolidated `seats` array. Each seat includes `booked` and `total_price`; price is the directly configured fare for the exact stop pair, not a sum of adjacent-leg fares. It is `null` if no fare is configured. The reset seed reserves seat `2A` from stop 2 to stop 4, so it remains available for stop 1→2 and is booked for stop 1→4.
+
+# Booking flow APIs
+
+`create-booking` accepts guest requests without a user JWT; it still needs the project's publishable key as `apikey`. Apply database migrations before using the endpoints.
+
+## Submit a booking
+
+Post the chosen trip occurrence, pickup and drop-off stop IDs, seat codes from `get-vehicle-seat`, and the lead customer's details to `create-booking`:
+
+```sh
+curl --location --request POST 'http://127.0.0.1:54321/functions/v1/create-booking' \
+  --header 'Content-Type: application/json' \
+  --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+  --data '{
+    "trip_id": "50000000-0000-4000-8000-000000000001",
+    "pickup_stop_id": "60000000-0000-4000-8000-000000000001",
+    "dropoff_stop_id": "60000000-0000-4000-8000-000000000003",
+    "travel_date": "2026-12-06",
+    "seat_codes": ["1A", "1B"],
+    "customer_name": "Sample Customer",
+    "customer_phone": "+911234567890"
+  }'
+```
+
+A successful guest response includes `booking_id`, `status`, and `total_amount`. Guest bookings start as `pending` and hold the selected seats for 10 minutes. The database rechecks seat availability and fare configuration in one transaction, so a seat taken after it was displayed cannot be booked twice. Invalid input returns `400`, a seat/route conflict returns `409`, and unexpected failures return `500`.
+
+The current booking schema stores one lead customer's name and phone on the booking, even when multiple seats are selected. Payment submission is a separate step and is not handled by this endpoint.

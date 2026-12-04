@@ -90,7 +90,7 @@ function createVehicleSeatLayout(
   };
 }
 
-export class VehicleSeatLayoutService implements VehicleSeatLayoutReader {
+export class VehicleSeatService implements VehicleSeatLayoutReader {
   constructor(private readonly db: any) {}
 
   async get(vehicleId: string, tripId: string, from: number, to: number, serviceDate: string): Promise<VehicleSeatLayout | null> {

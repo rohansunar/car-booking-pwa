@@ -508,11 +508,17 @@
       "import_map": "./functions/search-available-routes/deno.json",
       "entrypoint": "./functions/search-available-routes/index.ts"
     },
-    "get-vehicle-seat-layout": {
+    "get-vehicle-seat": {
       "enabled": true,
       "verify_jwt": false,
-      "import_map": "./functions/get-vehicle-seat-layout/deno.json",
-      "entrypoint": "./functions/get-vehicle-seat-layout/index.ts"
+      "import_map": "./functions/get-vehicle-seat/deno.json",
+      "entrypoint": "./functions/get-vehicle-seat/index.ts"
+    },
+    "create-booking": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/create-booking/deno.json",
+      "entrypoint": "./functions/create-booking/index.ts"
     }
   }
 }

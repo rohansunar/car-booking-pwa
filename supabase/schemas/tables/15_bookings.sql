@@ -6,7 +6,7 @@ create table public.bookings (
   start_stop_id   uuid not null,
   end_stop_id     uuid not null,
   service_date    date not null,
-  booked_by       uuid not null references public.profiles(id),   -- who pressed the button
+  booked_by       uuid references public.profiles(id),            -- null for guest bookings
   customer_id     uuid references public.profiles(id),            -- set when channel = customer
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
   channel         booking_channel not null,

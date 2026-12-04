@@ -15,7 +15,7 @@ export async function handleGetVehicleSeatLayout(
   const toStopOrder = parseToStopOrder(url);
   const serviceDate = parseServiceDate(url);
   if (!vehicleId || !tripId || !fromStopOrder || !toStopOrder || !serviceDate || toStopOrder <= fromStopOrder) {
-    return Response.json({ error: "Provide valid vehicleId, tripId, travelDate, and a forward stop-order range." }, { status: 400 });
+    return Response.json({ error: "Provide valid vehicle_id, trip_id, travel_date, and a forward stop-order range." }, { status: 400 });
   }
   return getLayoutResponse(reader, vehicleId, tripId, fromStopOrder, toStopOrder, serviceDate);
 }
@@ -29,7 +29,7 @@ async function getLayoutResponse(
     if (!layout) return Response.json({ error: "Vehicle, trip, segment range, or seat layout not found." }, { status: 404 });
     return Response.json({ vehicle: layout });
   } catch (error) {
-    console.error("get-vehicle-seat-layout failed:", error);
+    console.error("get-vehicle-seat failed:", error);
     return Response.json({ error: "Unable to retrieve vehicle seat layout." }, { status: 500 });
   }
 }

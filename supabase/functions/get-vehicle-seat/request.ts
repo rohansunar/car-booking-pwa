@@ -6,11 +6,11 @@ function parseUuidParameter(url: URL, parameter: string): string | null {
 }
 
 export function parseVehicleId(url: URL): string | null {
-  return parseUuidParameter(url, "vehicleId");
+  return parseUuidParameter(url, "vehicle_id");
 }
 
 export function parseTripId(url: URL): string | null {
-  return parseUuidParameter(url, "tripId");
+  return parseUuidParameter(url, "trip_id");
 }
 
 function parsePositiveInteger(url: URL, parameter: string): number | null {
@@ -21,15 +21,15 @@ function parsePositiveInteger(url: URL, parameter: string): number | null {
 }
 
 export function parseFromStopOrder(url: URL): number | null {
-  return parsePositiveInteger(url, "fromStopOrder");
+  return parsePositiveInteger(url, "from_stop_order");
 }
 
 export function parseToStopOrder(url: URL): number | null {
-  return parsePositiveInteger(url, "toStopOrder");
+  return parsePositiveInteger(url, "to_stop_order");
 }
 
 export function parseServiceDate(url: URL): string | null {
-  const value = url.searchParams.get("travelDate") ?? "";
+  const value = url.searchParams.get("travel_date") ?? "";
   const parsed = new Date(`${value}T00:00:00.000Z`);
   return /^\d{4}-\d{2}-\d{2}$/.test(value)
     && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;

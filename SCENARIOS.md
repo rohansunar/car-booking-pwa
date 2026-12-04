@@ -8,10 +8,10 @@ Customer Booked Tickets
 
 Applications
 1. User land on Home Page -> Selects Source -> Selects Destination -> Choose Date -> Select Numbers of Passengers -> Search
-2. Clicks on View Seats -> Choose One or Multiple Seats -> Select Boarding & Dropping Points -> Fillup Customers Details -> Make Payment -> If Already Booked "Show Sorry, failed to confirm seat
+2. View Available Seats -> Choose One or Multiple Seats -> Select Boarding & Dropping Points -> Check Seats Already Booked -> Fillup Customers Details -> Make Payment -> If Already Booked "Show Sorry, failed to confirm seat
 Looks like this bus is sold out. Please select a different one" -> button View Other Vehcile
 
-Add feature to get-vehicle-seat-layout function on view seats are booked and which are not booked
+Add feature to get-vehicle-seat function on view seats are booked and which are not booked
 Review Existing tables related to it if not compatible make the changes
 Add Seed Data to show booked seat per vehicle
 1. Avoid adding whole codebase in one file, make codebase testable review functions that resuseable
@@ -20,12 +20,12 @@ Add Seed Data to show booked seat per vehicle
 3. Add Comments to Explain Logics but Short and percise
 
 
-Add feature to response result with one segment dont need all segment result for get-vehicle-seat-layout
+Add feature to response result with one segment dont need all segment result for get-vehicle-seat
 
-Add to feature retrieve result from get-vehicle-seat-layout function fare price per seat according to segment fromStopOrder to toStopOrder
+Add to feature retrieve result from get-vehicle-seat function fare price per seat according to segment fromStopOrder to toStopOrder
 
 
-Update feature to view consolidated result get-vehicle-seat-layout function
+Update feature to view consolidated result get-vehicle-seat function
 Scenario - Routes are from Segment 1 to 9
 Customer A want to view seats availability from Segment 1 to Segment 2
 Customer B want to view seats availability from Segment 1 to Segment 4
@@ -33,7 +33,7 @@ Customer C want to view seats availability from Segment 4 to Segment 9
 If Someone have booked seats from Segment 2 to 9 then Customer B and C has not be available to book those seats
 
 Review the previous trips_segment, trip_seat_fares seed data and tables
-I believe segment for Point 1 - 4 will be following and fare for per seat will be stored in tables not addition of all the segment update codebase get-vehicle-seat-layout function
+I believe segment for Point 1 - 4 will be following and fare for per seat will be stored in tables not addition of all the segment update codebase get-vehicle-seat function
 Update seed data if required and table structured if required
 1-4 
 1-2
