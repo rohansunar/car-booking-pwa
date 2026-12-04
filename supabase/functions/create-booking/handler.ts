@@ -40,7 +40,12 @@ export async function handleCreateBooking(request: Request, writer: BookingWrite
 
   try {
     const booking = await writer.create(input);
-    return Response.json({ booking_id: booking.id, status: booking.status, total_amount: booking.total_amount }, { status: 201 });
+    return Response.json({
+      booking_id: booking.id,
+      status: booking.status,
+      payment_status: booking.payment_status,
+      total_amount: booking.total_amount,
+    }, { status: 201 });
   } catch (error) {
     console.error("create-booking failed:", error);
     const message = typeof error === "object" && error !== null && "message" in error

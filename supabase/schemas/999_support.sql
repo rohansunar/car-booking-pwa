@@ -1,44 +1,11 @@
 -- Functions, indexes, constraints, policies, views, and RPCs.
 
--- ---------- 2. IDENTITY ---------------------------------------------
--- auth.users is managed by Supabase. Everyone (Google/Apple/email/phone) lands there.
-
--- Every new sign-up becomes a profile + customer and NOTHING else.
-create function public.handle_new_user() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  insert into profiles (id, full_name, avatar_url)
-  values (new.id,
-          new.raw_user_meta_data->>'full_name',
-          new.raw_user_meta_data->>'avatar_url');
-  insert into customers (id) values (new.id);
-  return new;
-end $$;
-
-create trigger on_auth_user_created
-after insert on auth.users
-for each row execute function public.handle_new_user();
-
--- ---------- 3. PERMISSION CATALOG & ROLES ---------------------------
-
--- ---------- 4. PLATFORM (ADMIN) STAFF -------------------------------
-
--- ---------- 5. OPERATORS & THEIR STAFF ------------------------------
-
 alter table public.roles
   add constraint roles_operator_fk foreign key (operator_id) references public.operators(id) on delete cascade;
 
 create index on public.operator_members (user_id);
 
--- Invite by one-time code (NOT by email: Apple "Hide My Email" breaks email matching)
-
--- ---------- 6. DRIVERS & AGENTS -------------------------------------
-
 create index on public.drivers (user_id);
-
--- Which operator (and optionally which vehicle) an agent may sell for.
-
--- ---------- 7. FLEET, TRIPS, BOOKINGS -------------------------------
 
 alter table public.agent_grants
   add constraint agent_grants_vehicle_fk foreign key (vehicle_id) references public.vehicles(id) on delete cascade;
@@ -55,14 +22,10 @@ create index on public.bookings (operator_id);
 create index on public.bookings (customer_id);
 create index on public.bookings (booked_by);
 
--- The unique partial index is what GUARANTEES no double-booking.
-
 create unique index booking_seats_one_active_seat_segment
   on public.booking_seats (trip_id, service_date, seat_code, segment_no) where active;
 create index booking_seats_by_booking on public.booking_seats (booking_id);
 
--- ---------- 8. PERMISSION HELPER FUNCTIONS --------------------------
--- SECURITY DEFINER avoids RLS recursion; search_path is pinned for safety.
 create function public.has_platform_perm(perm text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -95,8 +58,6 @@ language sql stable security definer set search_path = public as $$
       and (g.vehicle_id is null or g.vehicle_id = veh));
 $$;
 
--- ---------- 9. SEED: PERMISSIONS & SYSTEM ROLES ---------------------
--- ---------- 10. ROW LEVEL SECURITY ----------------------------------
 alter table profiles          enable row level security;
 alter table customers         enable row level security;
 alter table permissions       enable row level security;
@@ -119,7 +80,6 @@ alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
 alter table audit_log         enable row level security;
 
--- profiles / customers
 create policy profiles_select on profiles for select to authenticated
   using (id = (select auth.uid()) or has_platform_perm('users.view'));
 create policy profiles_update on profiles for update to authenticated
@@ -127,40 +87,33 @@ create policy profiles_update on profiles for update to authenticated
 create policy customers_select on customers for select to authenticated
   using (id = (select auth.uid()));
 
--- catalog (read-only to clients)
 create policy permissions_select on permissions for select to authenticated using (true);
 create policy role_perms_select  on role_permissions for select to authenticated using (true);
 create policy roles_select on roles for select to authenticated
   using (operator_id is null or is_operator_member(operator_id));
 
--- platform staff (changes made via SQL editor / service role only)
 create policy platform_members_select on platform_members for select to authenticated
   using (user_id = (select auth.uid()) or has_platform_perm('platform_staff.manage'));
 
--- operators
 create policy operators_select on operators for select to authenticated
   using (status = 'approved' or owner_id = (select auth.uid())
          or is_operator_member(id) or has_platform_perm('operators.review'));
 create policy operators_update on operators for update to authenticated
   using (has_operator_perm(id, 'operator.manage')) with check (has_operator_perm(id, 'operator.manage'));
--- Column-level lock: operators may edit ONLY their name, never status/owner_id.
 revoke update on public.operators from authenticated;
 grant  update (name) on public.operators to authenticated;
 
--- operator staff + invitations (writes happen only through RPCs below)
 create policy op_members_select on operator_members for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'staff.view'));
 create policy invitations_select on invitations for select to authenticated
   using (has_operator_perm(operator_id, 'staff.manage'));
 
--- drivers
 create policy drivers_select on drivers for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'drivers.manage'));
 create policy drivers_write on drivers for all to authenticated
   using (has_operator_perm(operator_id, 'drivers.manage'))
   with check (has_operator_perm(operator_id, 'drivers.manage'));
 
--- agents (approval = platform staff via service role / dashboard)
 create policy agents_select on agents for select to authenticated
   using (user_id = (select auth.uid()) or has_platform_perm('users.view'));
 create policy agent_grants_select on agent_grants for select to authenticated
@@ -169,20 +122,17 @@ create policy agent_grants_write on agent_grants for all to authenticated
   using (has_operator_perm(operator_id, 'agents.manage'))
   with check (has_operator_perm(operator_id, 'agents.manage'));
 
--- vehicles
 create policy vehicles_select on vehicles for select to authenticated
   using (is_operator_member(operator_id));
 create policy vehicles_write on vehicles for all to authenticated
   using (has_operator_perm(operator_id, 'vehicles.manage'))
   with check (has_operator_perm(operator_id, 'vehicles.manage'));
 
--- Shared locations are read-only to authenticated users; writes use trusted admin/service paths.
 create policy locations_select on locations for select to authenticated
   using (exists (select 1 from trip_stops s join trips t on t.id = s.trip_id
     where s.location_id = locations.id
       and (t.status = 'scheduled' or is_operator_member(t.operator_id))));
 
--- trips: scheduled trips are public to signed-in users
 create policy trips_select on trips for select to authenticated
   using (status = 'scheduled' or is_operator_member(operator_id) or driver_user_id = (select auth.uid()));
 create policy trips_write on trips for all to authenticated
@@ -207,20 +157,17 @@ create policy trip_seat_fares_write on trip_seat_fares for all to authenticated
   using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
   with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 
--- bookings: READ only. All writes go through book_seats / cancel_booking.
 create policy bookings_select on bookings for select to authenticated
   using (customer_id = (select auth.uid())
          or booked_by = (select auth.uid())
          or has_operator_perm(operator_id, 'bookings.view')
          or has_platform_perm('bookings.view_all'));
 create policy booking_seats_select on booking_seats for select to authenticated
-  using (exists (select 1 from bookings b where b.id = booking_id));   -- inherits bookings RLS
+  using (exists (select 1 from bookings b where b.id = booking_id));
 
 create policy audit_select on audit_log for select to authenticated
   using (has_platform_perm('bookings.view_all'));
 
--- ---------- 11. DRIVER VIEW (limited columns, own trips only) -------
--- Drivers get NO policy on bookings. They read this view instead.
 create view public.driver_manifest as
 select t.id as trip_id, t.origin, t.destination,
        coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone) as departs_at,
@@ -246,8 +193,6 @@ group by t.id, t.origin, t.destination,
 revoke all on public.driver_manifest from anon;
 grant select on public.driver_manifest to authenticated;
 
--- ---------- 12. RPCs (the ONLY write path for sensitive data) -------
--- Return pickup choices from this trip only, excluding its final stop.
 create function public.trip_pickup_points(p_trip uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
                arrives_at timestamptz, departs_at timestamptz)
@@ -263,13 +208,11 @@ language sql stable security definer set search_path = public as $$
          where seg.trip_id = p_trip and seg.segment_no >= s.stop_order
            and seg.segment_no < (select max(last_stop.stop_order)
                                  from trip_stops last_stop where last_stop.trip_id = p_trip))
-        = (select max(last_stop.stop_order) - s.stop_order
-           from trip_stops last_stop where last_stop.trip_id = p_trip)
+       = (select max(last_stop.stop_order) - s.stop_order
+          from trip_stops last_stop where last_stop.trip_id = p_trip)
   order by s.stop_order;
 $$;
 
--- Return only later stops on the same trip, so drop-off cannot precede pickup
--- or come from a different route.
 create function public.trip_drop_points(p_trip uuid, p_pickup_stop uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
                arrives_at timestamptz, departs_at timestamptz)
@@ -285,11 +228,10 @@ language sql stable security definer set search_path = public as $$
     and (select count(*) from trip_segments seg
          where seg.trip_id = p_trip and seg.segment_no >= pickup.stop_order
            and seg.segment_no < drop_stop.stop_order)
-        = drop_stop.stop_order - pickup.stop_order
+       = drop_stop.stop_order - pickup.stop_order
   order by drop_stop.stop_order;
 $$;
 
--- Seats already occupied on any segment between the selected trip stops.
 create function public.taken_seats(p_trip uuid, p_from_stop uuid, p_to_stop uuid) returns text[]
 language sql stable security definer set search_path = public as $$
   with route as (
@@ -303,9 +245,6 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
--- Reserve a set of seats over a selected portion of the trip.
--- Each seat is inserted once for every segment traveled. The partial unique index
--- makes overlapping seat reservations impossible, while allowing reuse after drop-off.
 create function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
@@ -443,7 +382,6 @@ begin
   insert into audit_log (actor_id, action, entity, entity_id) values (v_uid, 'booking.cancel', 'booking', p_booking);
 end $$;
 
--- Schedule with pg_cron every minute: release unpaid holds.
 create function public.release_expired_bookings() returns void
 language sql security definer set search_path = public as $$
   with x as (update bookings set status = 'cancelled'
@@ -451,7 +389,6 @@ language sql security definer set search_path = public as $$
   update booking_seats set active = false where booking_id in (select id from x);
 $$;
 
--- Apply to become an operator (starts as 'pending', caller becomes Owner).
 create function public.create_operator(p_name text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_op uuid; v_owner_role uuid;
@@ -463,7 +400,6 @@ begin
   return v_op;
 end $$;
 
--- Platform staff approve / suspend operators.
 create function public.review_operator(p_op uuid, p_status operator_status) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -473,7 +409,6 @@ begin
   values (auth.uid(), 'operator.review', 'operator', p_op, jsonb_build_object('status', p_status));
 end $$;
 
--- Invite staff or a driver with a one-time code. Returns the plain code ONCE.
 create function public.create_invitation(p_op uuid, p_kind text, p_role uuid default null) returns text
 language plpgsql security definer set search_path = public, extensions as $$
 declare v_token text := encode(gen_random_bytes(16), 'hex');
@@ -484,7 +419,7 @@ begin
   if p_kind = 'staff' then
     if p_role is null then raise exception 'role required'; end if;
     if exists (select 1 from roles where id = p_role and name = 'Owner') then
-      raise exception 'cannot invite an Owner';                      -- no privilege escalation
+      raise exception 'cannot invite an Owner';
     end if;
     if not exists (select 1 from roles where id = p_role and scope = 'operator'
                    and (operator_id is null or operator_id = p_op)) then
@@ -515,7 +450,6 @@ begin
   update invitations set accepted_by = auth.uid(), accepted_at = now() where id = i.id;
 end $$;
 
--- Lock down function execution: signed-in users only, never anon.
 revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
@@ -535,7 +469,6 @@ grant execute on function
   public.create_invitation(uuid,text,uuid), public.accept_invitation(text)
 to authenticated;
 
--- Create a guest booking through the protected Edge Function service role.
 create function public.book_guest_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text, p_service_date date)
@@ -633,6 +566,42 @@ begin
   return v_id;
 end $$;
 
-
 revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,date) from public, anon, authenticated;
 grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,date) to service_role;
+
+create function public.submit_guest_booking_payment(p_booking uuid, p_utr text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_booking bookings%rowtype;
+begin
+  if p_utr is null or p_utr !~ '^[A-Za-z0-9/-]{6,64}$' then
+    raise exception 'invalid UPI transaction ID';
+  end if;
+
+  select * into v_booking from bookings where id = p_booking for update;
+  if not found or v_booking.booked_by is not null then raise exception 'guest booking not found'; end if;
+  if v_booking.status <> 'pending' or v_booking.payment_status <> 'not_submitted' then
+    raise exception 'booking is not awaiting payment submission';
+  end if;
+  if v_booking.expires_at is null or v_booking.expires_at <= now() then
+    raise exception 'booking payment hold expired';
+  end if;
+  if not exists (select 1 from booking_seats where booking_id = p_booking and active) then
+    raise exception 'booking has no active seats';
+  end if;
+
+  update bookings
+  set upi_transaction_id = p_utr,
+      payment_status = 'submitted',
+      status = 'confirmed',
+      expires_at = null
+  where id = p_booking;
+
+  insert into audit_log (actor_id, action, entity, entity_id, detail)
+  values (null, 'booking.payment_submitted', 'booking', p_booking,
+          jsonb_build_object('payment_status', 'submitted'));
+  return p_booking;
+end $$;
+
+revoke all on function public.submit_guest_booking_payment(uuid,text) from public, anon, authenticated;
+grant execute on function public.submit_guest_booking_payment(uuid,text) to service_role;

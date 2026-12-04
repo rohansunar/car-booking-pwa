@@ -519,6 +519,12 @@
       "verify_jwt": false,
       "import_map": "./functions/create-booking/deno.json",
       "entrypoint": "./functions/create-booking/index.ts"
+    },
+    "submit-booking-payment": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/submit-booking-payment/deno.json",
+      "entrypoint": "./functions/submit-booking-payment/index.ts"
     }
   }
 }

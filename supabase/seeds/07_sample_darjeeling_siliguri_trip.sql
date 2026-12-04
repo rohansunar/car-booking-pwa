@@ -1,7 +1,6 @@
 -- Search demo for Darjeeling -> Siliguri, departing two days after db reset.
 -- db reset starts with no signed-up users, so create a local demo auth user when
--- no profile is available. The on_auth_user_created trigger creates its profile
--- and customer rows; this gives the sample operator a valid owner.
+-- no profile is available. Profile and customer rows must be created manually.
 
 do $$
 declare

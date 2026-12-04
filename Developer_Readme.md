@@ -86,6 +86,22 @@ curl --location --request POST 'http://127.0.0.1:54321/functions/v1/create-booki
   }'
 ```
 
-A successful guest response includes `booking_id`, `status`, and `total_amount`. Guest bookings start as `pending` and hold the selected seats for 10 minutes. The database rechecks seat availability and fare configuration in one transaction, so a seat taken after it was displayed cannot be booked twice. Invalid input returns `400`, a seat/route conflict returns `409`, and unexpected failures return `500`.
+A successful guest response includes `booking_id`, `status`, `payment_status`, and `total_amount`. Guest bookings start as `pending` and hold the selected seats for 10 minutes. The database rechecks seat availability and fare configuration in one transaction, so a seat taken after it was displayed cannot be booked twice. Invalid input returns `400`, a seat/route conflict returns `409`, and unexpected failures return `500`.
 
-The current booking schema stores one lead customer's name and phone on the booking, even when multiple seats are selected. Payment submission is a separate step and is not handled by this endpoint.
+## Submit UPI transaction ID
+
+After booking creation, submit the returned `booking_id` and the UPI transaction ID to `submit-booking-payment`. This endpoint does not require a user JWT:
+
+```sh
+curl --location --request POST 'http://127.0.0.1:54321/functions/v1/submit-booking-payment' \
+  --header 'Content-Type: application/json' \
+  --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+  --data '{
+    "booking_id": "70000000-0000-4000-8000-000000000001",
+    "upi_transaction_id": "123456789012"
+  }'
+```
+
+On successful submission, the booking becomes `confirmed` and the response reports `payment_status: "submitted"`. The UPI transaction ID must be unique. The database accepts the customer's reference; without a payment gateway it cannot verify that funds arrived, so `submitted` must not be treated as `verified`. Expired holds and duplicate transaction IDs are rejected.
+
+The current booking schema stores one lead customer's name and phone on the booking, even when multiple seats are selected.

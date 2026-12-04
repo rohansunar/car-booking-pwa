@@ -3,7 +3,12 @@ import type { BookingWriter, CreateBookingInput } from "./types.ts";
 export class BookingService implements BookingWriter {
   constructor(private readonly db: any) {}
 
-  async create(input: CreateBookingInput): Promise<{ id: string; status: string; total_amount: number }> {
+  async create(input: CreateBookingInput): Promise<{
+    id: string;
+    status: string;
+    payment_status: string;
+    total_amount: number;
+  }> {
     // The database RPC validates fares and reserves every segment atomically.
     const { data, error } = await this.db.rpc("book_guest_seats", {
       p_trip: input.trip_id,
@@ -16,7 +21,7 @@ export class BookingService implements BookingWriter {
     });
     if (error) throw error;
     const { data: booking, error: bookingError } = await this.db.from("bookings")
-      .select("id,status,total_amount").eq("id", data).single();
+      .select("id,status,payment_status,total_amount").eq("id", data).single();
     if (bookingError) throw bookingError;
     return { ...booking, total_amount: Number(booking.total_amount) };
   }

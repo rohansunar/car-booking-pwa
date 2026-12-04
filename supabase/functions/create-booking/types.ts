@@ -9,5 +9,10 @@ export type CreateBookingInput = {
 };
 
 export type BookingWriter = {
-  create(input: CreateBookingInput): Promise<{ id: string; status: string; total_amount: number }>;
+  create(input: CreateBookingInput): Promise<{
+    id: string;
+    status: string;
+    payment_status: string;
+    total_amount: number;
+  }>;
 };

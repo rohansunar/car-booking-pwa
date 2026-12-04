@@ -289,25 +289,6 @@ create table public.audit_log (
 -- 999_support.sql
 -- Functions, indexes, constraints, policies, views, and RPCs.
 
--- ---------- 2. IDENTITY ---------------------------------------------
--- auth.users is managed by Supabase. Everyone (Google/Apple/email/phone) lands there.
-
--- Every new sign-up becomes a profile + customer and NOTHING else.
-create function public.handle_new_user() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  insert into profiles (id, full_name, avatar_url)
-  values (new.id,
-          new.raw_user_meta_data->>'full_name',
-          new.raw_user_meta_data->>'avatar_url');
-  insert into customers (id) values (new.id);
-  return new;
-end $$;
-
-create trigger on_auth_user_created
-after insert on auth.users
-for each row execute function public.handle_new_user();
-
 -- ---------- 3. PERMISSION CATALOG & ROLES ---------------------------
 
 -- ---------- 4. PLATFORM (ADMIN) STAFF -------------------------------
