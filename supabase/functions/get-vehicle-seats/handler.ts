@@ -29,7 +29,7 @@ async function getLayoutResponse(
     if (!layout) return Response.json({ error: "Vehicle, trip, segment range, or seat layout not found." }, { status: 404 });
     return Response.json({ vehicle: layout });
   } catch (error) {
-    console.error("get-vehicle-seat failed:", error);
+    console.error("get-vehicle-seats failed:", error);
     return Response.json({ error: "Unable to retrieve vehicle seat layout." }, { status: 500 });
   }
 }

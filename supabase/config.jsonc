@@ -496,23 +496,17 @@
     }
   },
   "functions": {
-    "get-products": {
-      "enabled": true,
-      "verify_jwt": false,
-      "import_map": "./functions/get-products/deno.json",
-      "entrypoint": "./functions/get-products/index.ts"
-    },
     "search-available-routes": {
       "enabled": true,
       "verify_jwt": false,
       "import_map": "./functions/search-available-routes/deno.json",
       "entrypoint": "./functions/search-available-routes/index.ts"
     },
-    "get-vehicle-seat": {
+    "get-vehicle-seats": {
       "enabled": true,
       "verify_jwt": false,
-      "import_map": "./functions/get-vehicle-seat/deno.json",
-      "entrypoint": "./functions/get-vehicle-seat/index.ts"
+      "import_map": "./functions/get-vehicle-seats/deno.json",
+      "entrypoint": "./functions/get-vehicle-seats/index.ts"
     },
     "create-booking": {
       "enabled": true,

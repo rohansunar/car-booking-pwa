@@ -14,10 +14,6 @@ npx supabase db push --include-seed --remote
   1. Run `supabase start` (see: https://supabase.com/docs/reference/cli/supabase-start)
   2. Make an HTTP request:
 
-  curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/get-products' \
-    --header 'apiKey: sb_publishable_' \
-    --data '{"name":"Functions"}'
-
 */
 
 Local: from car-seat-booking, run supabase migration up --local.
@@ -50,10 +46,10 @@ Apply database migrations before deploying the Edge Function. Use `supabase migr
 
 # Get one vehicle's seat layout
 
-The `get-vehicle-seat` Edge Function returns the configured seat rows and booking status for one segment of the selected trip. Status is per segment because a seat can be reused after a passenger exits.
+The `get-vehicle-seats` Edge Function returns the configured seat rows and booking status for one segment of the selected trip. Status is per segment because a seat can be reused after a passenger exits.
 
 ```sh
-curl --get 'http://127.0.0.1:54321/functions/v1/get-vehicle-seat' \
+curl --get 'http://127.0.0.1:54321/functions/v1/get-vehicle-seats' \
   --data-urlencode 'vehicle_id=40000000-0000-4000-8000-000000000001' \
   --data-urlencode 'trip_id=50000000-0000-4000-8000-000000000001' \
   --data-urlencode "travel_date=$(TZ=Asia/Kolkata date -d '+2 days' +%F)" \
@@ -69,7 +65,7 @@ The response contains the physical `seat_rows` and a consolidated `seats` array.
 
 ## Submit a booking
 
-Post the chosen trip occurrence, pickup and drop-off stop IDs, seat codes from `get-vehicle-seat`, and the lead customer's details to `create-booking`:
+Post the chosen trip occurrence, pickup and drop-off stop IDs, seat codes from `get-vehicle-seats`, and the lead customer's details to `create-booking`:
 
 ```sh
 curl --location --request POST 'http://127.0.0.1:54321/functions/v1/create-booking' \
