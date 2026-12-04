@@ -1,5 +1,5 @@
 -- A segment is one consecutive leg of a trip, such as Darjeeling -> Ghoom.
--- Fares and seat reservations attach to segments so seats can be reused on later legs.
+-- Seat reservations attach to legs; direct fares are keyed by stop pair separately.
 create table public.trip_segments (
   trip_id         uuid not null references public.trips(id) on delete cascade,
   segment_no      int not null,
@@ -12,9 +12,9 @@ create table public.trip_segments (
 );
 
 comment on table public.trip_segments is
-  'One consecutive route leg between two trip stops. Seat fares and reservations are stored per segment, allowing a seat to be reused on non-overlapping legs.';
+  'One consecutive route leg between two trip stops. Reservations use these legs to detect overlapping bookings.';
 comment on column public.trip_segments.segment_no is
-  'The stop_order of the starting stop; also identifies the segment used by fares and seat reservations.';
+  'The stop_order of the starting stop; identifies the atomic leg used for seat reservations.';
 comment on column public.trip_segments.from_stop_order is
   'stop_order of the first stop in this leg.';
 comment on column public.trip_segments.to_stop_order is

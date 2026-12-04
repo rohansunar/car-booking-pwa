@@ -5,6 +5,7 @@ create table public.bookings (
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
   end_stop_id     uuid not null,
+  service_date    date not null,
   booked_by       uuid not null references public.profiles(id),   -- who pressed the button
   customer_id     uuid references public.profiles(id),            -- set when channel = customer
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
@@ -16,6 +17,7 @@ create table public.bookings (
   expires_at      timestamptz,                                    -- pending holds expire
   created_at      timestamptz not null default now(),
   unique (id, trip_id),
+  unique (id, trip_id, service_date),
   foreign key (trip_id, start_stop_id) references public.trip_stops(trip_id, id),
   foreign key (trip_id, end_stop_id) references public.trip_stops(trip_id, id),
   check (start_stop_id <> end_stop_id)

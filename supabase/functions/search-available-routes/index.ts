@@ -23,7 +23,7 @@ export default {
     const from = typeof input.from === "string" ? input.from.trim() : "";
     const to = typeof input.to === "string" ? input.to.trim() : "";
     const travelDate = typeof input.travelDate === "string" ? input.travelDate : "";
-    const minSeats = input.minSeats === undefined ? 1 : Number(input.minSeats);
+    const minSeats = Number(input.minSeats);
     const timeZone = typeof input.timeZone === "string" && input.timeZone.trim() ? input.timeZone.trim() : "Asia/Kolkata";
 
     if (!from || !to) return Response.json({ error: "Both from and to are required." }, { status: 400 });
@@ -45,6 +45,11 @@ export default {
       return Response.json({ routes });
     } catch (error) {
       console.error("search-available-routes failed:", error);
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "PGRST202") {
+        return Response.json({
+          error: "The route search database function is missing from PostgREST. Apply pending database migrations, then retry.",
+        }, { status: 503 });
+      }
       return Response.json({ error: "Unable to search available routes." }, { status: 500 });
     }
   }),

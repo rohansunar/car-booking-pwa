@@ -6,6 +6,8 @@ create table public.trip_stops (
   stop_order    int not null check (stop_order > 0),
   arrives_at    timestamptz,
   departs_at    timestamptz,
+  arrives_time  time,
+  departs_time  time,
   unique (trip_id, stop_order),
   unique (trip_id, id),
   check (arrives_at is null or departs_at is null or departs_at >= arrives_at)

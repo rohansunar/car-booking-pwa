@@ -1,0 +1,35 @@
+import { parseFromStopOrder, parseServiceDate, parseToStopOrder, parseTripId, parseVehicleId } from "./request.ts";
+import type { VehicleSeatLayoutReader } from "./types.ts";
+
+export async function handleGetVehicleSeatLayout(
+  request: Request,
+  reader: VehicleSeatLayoutReader,
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return Response.json({ error: "Use GET to retrieve a vehicle seat layout." }, { status: 405 });
+  }
+  const url = new URL(request.url);
+  const vehicleId = parseVehicleId(url);
+  const tripId = parseTripId(url);
+  const fromStopOrder = parseFromStopOrder(url);
+  const toStopOrder = parseToStopOrder(url);
+  const serviceDate = parseServiceDate(url);
+  if (!vehicleId || !tripId || !fromStopOrder || !toStopOrder || !serviceDate || toStopOrder <= fromStopOrder) {
+    return Response.json({ error: "Provide valid vehicleId, tripId, travelDate, and a forward stop-order range." }, { status: 400 });
+  }
+  return getLayoutResponse(reader, vehicleId, tripId, fromStopOrder, toStopOrder, serviceDate);
+}
+
+async function getLayoutResponse(
+  reader: VehicleSeatLayoutReader, vehicleId: string, tripId: string,
+  fromStopOrder: number, toStopOrder: number, serviceDate: string,
+): Promise<Response> {
+  try {
+    const layout = await reader.get(vehicleId, tripId, fromStopOrder, toStopOrder, serviceDate);
+    if (!layout) return Response.json({ error: "Vehicle, trip, segment range, or seat layout not found." }, { status: 404 });
+    return Response.json({ vehicle: layout });
+  } catch (error) {
+    console.error("get-vehicle-seat-layout failed:", error);
+    return Response.json({ error: "Unable to retrieve vehicle seat layout." }, { status: 500 });
+  }
+}

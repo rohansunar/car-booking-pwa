@@ -58,7 +58,7 @@ create index on public.bookings (booked_by);
 -- The unique partial index is what GUARANTEES no double-booking.
 
 create unique index booking_seats_one_active_seat_segment
-  on public.booking_seats (trip_id, seat_code, segment_no) where active;
+  on public.booking_seats (trip_id, service_date, seat_code, segment_no) where active;
 create index booking_seats_by_booking on public.booking_seats (booking_id);
 
 -- ---------- 8. PERMISSION HELPER FUNCTIONS --------------------------
@@ -222,11 +222,14 @@ create policy audit_select on audit_log for select to authenticated
 -- ---------- 11. DRIVER VIEW (limited columns, own trips only) -------
 -- Drivers get NO policy on bookings. They read this view instead.
 create view public.driver_manifest as
-select t.id as trip_id, t.origin, t.destination, t.departs_at, t.arrives_at,
+select t.id as trip_id, t.origin, t.destination,
+       coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone) as departs_at,
+       coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone) as arrives_at,
        b.id as booking_id, b.passenger_name, b.passenger_phone,
        pickup.name as pickup_location,
        dropoff.name as dropoff_location,
-       array_agg(distinct bs.seat_code order by bs.seat_code) as seats
+       array_agg(distinct bs.seat_code order by bs.seat_code) as seats,
+       b.service_date
 from trips t
 join bookings b on b.trip_id = t.id and b.status = 'confirmed'
 join trip_stops start_stop on start_stop.id = b.start_stop_id
@@ -235,9 +238,11 @@ join trip_stops end_stop on end_stop.id = b.end_stop_id
 join locations dropoff on dropoff.id = end_stop.location_id
 join booking_seats bs on bs.booking_id = b.id and bs.active
 where t.driver_user_id = (select auth.uid())
-group by t.id, t.origin, t.destination, t.departs_at, t.arrives_at,
+group by t.id, t.origin, t.destination,
+         coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone),
+         coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone),
          b.id, b.passenger_name, b.passenger_phone,
-         pickup.name, dropoff.name;
+         pickup.name, dropoff.name, b.service_date;
 revoke all on public.driver_manifest from anon;
 grant select on public.driver_manifest to authenticated;
 
@@ -303,13 +308,16 @@ $$;
 -- makes overlapping seat reservations impossible, while allowing reuse after drop-off.
 create function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
-  p_passenger_name text, p_passenger_phone text default null)
+  p_passenger_name text, p_passenger_phone text default null,
+  p_service_date date default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
   v_trip trips%rowtype;
   v_from_order int;
   v_to_order int;
+  v_service_date date;
+  v_departure_at timestamptz;
   v_segment_count int;
   v_fare_count int;
   v_total numeric(10,2);
@@ -325,9 +333,27 @@ begin
   end if;
 
   select * into v_trip from trips where id = p_trip for update;
-  if not found or v_trip.status <> 'scheduled' or v_trip.departs_at <= now() then
-    raise exception 'trip not bookable';
+  if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
+  v_service_date := coalesce(p_service_date, (v_trip.departs_at at time zone v_trip.time_zone)::date);
+  if v_service_date is null then raise exception 'service date is required for recurring trips'; end if;
+  if v_trip.operating_days is null then
+    if p_service_date is not null and v_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
+      raise exception 'service date does not match this trip';
+    end if;
+    v_departure_at := v_trip.departs_at;
+  else
+    if not (extract(isodow from v_service_date)::smallint = any(v_trip.operating_days)) then
+      raise exception 'trip does not operate on the selected date';
+    end if;
+    if v_trip.service_start_date is not null and v_service_date < v_trip.service_start_date then
+      raise exception 'trip service has not started';
+    end if;
+    if v_trip.service_end_date is not null and v_service_date > v_trip.service_end_date then
+      raise exception 'trip service has ended';
+    end if;
+    v_departure_at := (v_service_date + v_trip.departure_time) at time zone v_trip.time_zone;
   end if;
+  if v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops
    where trip_id = p_trip and id = p_from_stop;
@@ -361,10 +387,10 @@ begin
     into v_fare_count, v_total
   from trip_seat_fares f
   where f.trip_id = p_trip
-    and f.segment_no >= v_from_order and f.segment_no < v_to_order
+    and f.from_stop_order = v_from_order and f.to_stop_order = v_to_order
     and f.seat_code = any(p_seats);
-  if v_fare_count <> v_segment_count * cardinality(p_seats) then
-    raise exception 'fare is not configured for every selected seat and segment';
+  if v_fare_count <> cardinality(p_seats) then
+    raise exception 'fare is not configured for every selected seat and route';
   end if;
 
   if has_operator_perm(v_trip.operator_id, 'bookings.create') then
@@ -376,9 +402,9 @@ begin
   end if;
 
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
-                        booked_by, customer_id, agent_id, channel,
+                        service_date, booked_by, customer_id, agent_id, channel,
                         passenger_name, passenger_phone, status, total_amount, expires_at)
-  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop,
+  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
           v_uid, v_customer, v_agent, v_channel,
           p_passenger_name, p_passenger_phone,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
@@ -387,8 +413,8 @@ begin
   returning id into v_id;
 
   begin
-    insert into booking_seats (booking_id, trip_id, seat_code, segment_no)
-    select v_id, p_trip, seat_code, segment_no
+    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no)
+    select v_id, p_trip, v_service_date, seat_code, segment_no
     from unnest(p_seats) as selected(seat_code)
     cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
   exception when unique_violation then
@@ -494,7 +520,7 @@ revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text),
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date),
   public.cancel_booking(uuid), public.release_expired_bookings(), public.create_operator(text),
   public.review_operator(uuid,operator_status), public.create_invitation(uuid,text,uuid),
   public.accept_invitation(text)
@@ -504,7 +530,7 @@ grant execute on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text),
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date),
   public.cancel_booking(uuid), public.create_operator(text), public.review_operator(uuid,operator_status),
   public.create_invitation(uuid,text,uuid), public.accept_invitation(text)
 to authenticated;

@@ -520,9 +520,23 @@
       "driver_user_id": "10000000-0000-4000-8000-000000000003",
       "origin": "Darjeeling",
       "destination": "Siliguri",
-      "departs_at": "2026-12-05T06:00:00+05:30",
-      "arrives_at": "2026-12-05T10:30:00+05:30",
-      "status": "scheduled"
+      "departs_at": null,
+      "arrives_at": null,
+      "status": "scheduled",
+      "departure_time": "06:00:00",
+      "arrival_time": "10:30:00",
+      "operating_days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "service_start_date": null,
+      "service_end_date": null,
+      "time_zone": "Asia/Kolkata"
     }
   ],
   "locations": [
@@ -530,36 +544,24 @@
       "id": "60000000-0000-4000-8000-000000000001",
       "name": "Darjeeling",
       "city": "Darjeeling",
-      "address": "Darjeeling Town Taxi Stand",
-      "latitude": 27.041,
-      "longitude": 88.2663,
       "created_at": "2026-11-30T10:00:00+05:30"
     },
     {
       "id": "60000000-0000-4000-8000-000000000002",
       "name": "Ghoom Station",
       "city": "Ghoom",
-      "address": "Ghoom Railway Station",
-      "latitude": 27.0096,
-      "longitude": 88.2636,
       "created_at": "2026-11-30T10:00:00+05:30"
     },
     {
       "id": "60000000-0000-4000-8000-000000000003",
       "name": "Kurseong",
       "city": "Kurseong",
-      "address": "Kurseong Motor Stand",
-      "latitude": 26.882,
-      "longitude": 88.277,
       "created_at": "2026-11-30T10:00:00+05:30"
     },
     {
       "id": "60000000-0000-4000-8000-000000000004",
       "name": "Siliguri",
       "city": "Siliguri",
-      "address": "Siliguri Junction",
-      "latitude": 26.7085,
-      "longitude": 88.4289,
       "created_at": "2026-11-30T10:00:00+05:30"
     }
   ],
@@ -570,31 +572,39 @@
       "location_id": "60000000-0000-4000-8000-000000000001",
       "stop_order": 1,
       "arrives_at": null,
-      "departs_at": "2026-12-05T06:00:00+05:30"
+      "departs_at": null,
+      "arrives_time": null,
+      "departs_time": "06:00:00"
     },
     {
       "id": "70000000-0000-4000-8000-000000000002",
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "location_id": "60000000-0000-4000-8000-000000000002",
       "stop_order": 2,
-      "arrives_at": "2026-12-05T06:30:00+05:30",
-      "departs_at": "2026-12-05T06:40:00+05:30"
+      "arrives_at": null,
+      "departs_at": null,
+      "arrives_time": "06:30:00",
+      "departs_time": "06:40:00"
     },
     {
       "id": "70000000-0000-4000-8000-000000000003",
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "location_id": "60000000-0000-4000-8000-000000000003",
       "stop_order": 3,
-      "arrives_at": "2026-12-05T08:00:00+05:30",
-      "departs_at": "2026-12-05T08:10:00+05:30"
+      "arrives_at": null,
+      "departs_at": null,
+      "arrives_time": "08:00:00",
+      "departs_time": "08:10:00"
     },
     {
       "id": "70000000-0000-4000-8000-000000000004",
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "location_id": "60000000-0000-4000-8000-000000000004",
       "stop_order": 4,
-      "arrives_at": "2026-12-05T10:30:00+05:30",
-      "departs_at": null
+      "arrives_at": null,
+      "departs_at": null,
+      "arrives_time": "10:30:00",
+      "departs_time": null
     }
   ],
   "trip_segments": [
@@ -620,73 +630,169 @@
   "trip_seat_fares": [
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 1,
+      "from_stop_order": 1,
+      "to_stop_order": 4,
+      "seat_code": "1A",
+      "price": 1600
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 4,
+      "seat_code": "2A",
+      "price": 1750
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 4,
+      "seat_code": "2B",
+      "price": 1600
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 4,
+      "seat_code": "2C",
+      "price": 1550
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 2,
       "seat_code": "1A",
       "price": 600
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 1,
+      "from_stop_order": 1,
+      "to_stop_order": 2,
       "seat_code": "2A",
       "price": 650
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 1,
+      "from_stop_order": 1,
+      "to_stop_order": 2,
       "seat_code": "2B",
       "price": 600
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 1,
+      "from_stop_order": 1,
+      "to_stop_order": 2,
       "seat_code": "2C",
       "price": 575
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 2,
+      "from_stop_order": 1,
+      "to_stop_order": 3,
+      "seat_code": "1A",
+      "price": 1050
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 3,
+      "seat_code": "2A",
+      "price": 1150
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 3,
+      "seat_code": "2B",
+      "price": 1050
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 1,
+      "to_stop_order": 3,
+      "seat_code": "2C",
+      "price": 1000
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 2,
+      "to_stop_order": 4,
+      "seat_code": "1A",
+      "price": 1050
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 2,
+      "to_stop_order": 4,
+      "seat_code": "2A",
+      "price": 1200
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 2,
+      "to_stop_order": 4,
+      "seat_code": "2B",
+      "price": 1050
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 2,
+      "to_stop_order": 4,
+      "seat_code": "2C",
+      "price": 1000
+    },
+    {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "from_stop_order": 2,
+      "to_stop_order": 3,
       "seat_code": "1A",
       "price": 500
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 2,
+      "from_stop_order": 2,
+      "to_stop_order": 3,
       "seat_code": "2A",
       "price": 550
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 2,
+      "from_stop_order": 2,
+      "to_stop_order": 3,
       "seat_code": "2B",
       "price": 500
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 2,
+      "from_stop_order": 2,
+      "to_stop_order": 3,
       "seat_code": "2C",
       "price": 475
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 3,
+      "from_stop_order": 3,
+      "to_stop_order": 4,
       "seat_code": "1A",
       "price": 700
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 3,
+      "from_stop_order": 3,
+      "to_stop_order": 4,
       "seat_code": "2A",
       "price": 750
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 3,
+      "from_stop_order": 3,
+      "to_stop_order": 4,
       "seat_code": "2B",
       "price": 700
     },
     {
       "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 3,
+      "from_stop_order": 3,
+      "to_stop_order": 4,
       "seat_code": "2C",
       "price": 675
     }
@@ -705,9 +811,10 @@
       "passenger_name": "Anaya Das",
       "passenger_phone": "+91-90000-00001",
       "status": "confirmed",
-      "total_amount": 1950,
+      "total_amount": 1750,
       "expires_at": null,
-      "created_at": "2026-12-01T09:00:00+05:30"
+      "created_at": "2026-12-01T09:00:00+05:30",
+      "service_date": "2026-12-05"
     },
     {
       "id": "80000000-0000-4000-8000-000000000002",
@@ -724,7 +831,8 @@
       "status": "confirmed",
       "total_amount": 500,
       "expires_at": null,
-      "created_at": "2026-12-01T09:05:00+05:30"
+      "created_at": "2026-12-01T09:05:00+05:30",
+      "service_date": "2026-12-05"
     },
     {
       "id": "80000000-0000-4000-8000-000000000003",
@@ -741,7 +849,8 @@
       "status": "confirmed",
       "total_amount": 700,
       "expires_at": null,
-      "created_at": "2026-12-01T09:10:00+05:30"
+      "created_at": "2026-12-01T09:10:00+05:30",
+      "service_date": "2026-12-05"
     }
   ],
   "booking_seats": [
@@ -751,7 +860,8 @@
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "seat_code": "2A",
       "segment_no": 1,
-      "active": true
+      "active": true,
+      "service_date": "2026-12-05"
     },
     {
       "id": "b0000000-0000-4000-8000-000000000002",
@@ -759,7 +869,8 @@
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "seat_code": "2A",
       "segment_no": 2,
-      "active": true
+      "active": true,
+      "service_date": "2026-12-05"
     },
     {
       "id": "b0000000-0000-4000-8000-000000000003",
@@ -767,7 +878,8 @@
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "seat_code": "2A",
       "segment_no": 3,
-      "active": true
+      "active": true,
+      "service_date": "2026-12-05"
     },
     {
       "id": "b0000000-0000-4000-8000-000000000004",
@@ -775,7 +887,8 @@
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "seat_code": "1A",
       "segment_no": 2,
-      "active": true
+      "active": true,
+      "service_date": "2026-12-05"
     },
     {
       "id": "b0000000-0000-4000-8000-000000000005",
@@ -783,7 +896,8 @@
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "seat_code": "1A",
       "segment_no": 3,
-      "active": true
+      "active": true,
+      "service_date": "2026-12-05"
     }
   ],
   "audit_log": [
@@ -800,7 +914,7 @@
         ],
         "from_stop": "70000000-0000-4000-8000-000000000001",
         "to_stop": "70000000-0000-4000-8000-000000000004",
-        "total_amount": 1950
+        "total_amount": 1750
       },
       "created_at": "2026-12-01T09:00:00+05:30"
     },

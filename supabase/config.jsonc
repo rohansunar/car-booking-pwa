@@ -507,6 +507,12 @@
       "verify_jwt": false,
       "import_map": "./functions/search-available-routes/deno.json",
       "entrypoint": "./functions/search-available-routes/index.ts"
+    },
+    "get-vehicle-seat-layout": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/get-vehicle-seat-layout/deno.json",
+      "entrypoint": "./functions/get-vehicle-seat-layout/index.ts"
     }
   }
 }
