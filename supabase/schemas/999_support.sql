@@ -184,31 +184,7 @@ create policy booking_seats_select on booking_seats for select to authenticated
 create policy audit_select on audit_log for select to authenticated
   using (has_platform_perm('bookings.view_all'));
 
-create view public.driver_manifest as
-select t.id as trip_id, t.origin, t.destination,
-       coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone) as departs_at,
-       coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone) as arrives_at,
-       b.id as booking_id, c.name as passenger_name, c.phone as passenger_phone,
-       pickup.name as pickup_location,
-       dropoff.name as dropoff_location,
-       array_agg(distinct bs.seat_code order by bs.seat_code) as seats,
-       b.service_date
-from trips t
-join bookings b on b.trip_id = t.id and b.status = 'confirmed'
-join public.customers c on c.id = b.customer_id
-join trip_stops start_stop on start_stop.id = b.start_stop_id
-join locations pickup on pickup.id = start_stop.location_id
-join trip_stops end_stop on end_stop.id = b.end_stop_id
-join locations dropoff on dropoff.id = end_stop.location_id
-join booking_seats bs on bs.booking_id = b.id and bs.active
-where t.driver_user_id = (select auth.uid())
-group by t.id, t.origin, t.destination,
-         coalesce(t.departs_at, (b.service_date + t.departure_time) at time zone t.time_zone),
-         coalesce(t.arrives_at, (b.service_date + t.arrival_time) at time zone t.time_zone),
-         b.id, c.name, c.phone,
-         pickup.name, dropoff.name, b.service_date;
-revoke all on public.driver_manifest from anon;
-grant select on public.driver_manifest to authenticated;
+
 
 create function public.trip_pickup_points(p_trip uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
@@ -308,7 +284,7 @@ begin
 end $$;
 
 revoke all on function public.find_or_create_customer(text,text,text) from public, anon, authenticated;
-create function public.book_seats(
+create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
   p_service_date date default null)
@@ -433,19 +409,6 @@ begin
 end $$;
 
 
-create function public.cancel_booking(p_booking uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare b bookings%rowtype; v_uid uuid := auth.uid();
-begin
-  select * into b from bookings where id = p_booking for update;
-  if not found then raise exception 'not found'; end if;
-  if not (b.customer_id = v_uid or b.booked_by = v_uid or has_operator_perm(b.operator_id, 'bookings.cancel')) then
-    raise exception 'not allowed';
-  end if;
-  update bookings set status = 'cancelled' where id = p_booking;
-  update booking_seats set active = false where booking_id = p_booking;
-  insert into audit_log (actor_id, action, entity, entity_id) values (v_uid, 'booking.cancel', 'booking', p_booking);
-end $$;
 
 create function public.release_expired_bookings() returns void
 language sql security definer set search_path = public as $$
@@ -454,84 +417,19 @@ language sql security definer set search_path = public as $$
   update booking_seats set active = false where booking_id in (select id from x);
 $$;
 
-create function public.create_operator(p_name text) returns uuid
-language plpgsql security definer set search_path = public as $$
-declare v_op uuid; v_owner_role uuid;
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select id into v_owner_role from roles where scope = 'operator' and operator_id is null and name = 'Owner';
-  insert into operators (name, owner_id) values (p_name, auth.uid()) returning id into v_op;
-  insert into operator_members (operator_id, user_id, role_id) values (v_op, auth.uid(), v_owner_role);
-  return v_op;
-end $$;
-
-create function public.review_operator(p_op uuid, p_status operator_status) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  if not has_platform_perm('operators.review') then raise exception 'not allowed'; end if;
-  update operators set status = p_status where id = p_op;
-  insert into audit_log (actor_id, action, entity, entity_id, detail)
-  values (auth.uid(), 'operator.review', 'operator', p_op, jsonb_build_object('status', p_status));
-end $$;
-
-create function public.create_invitation(p_op uuid, p_kind text, p_role uuid default null) returns text
-language plpgsql security definer set search_path = public, extensions as $$
-declare v_token text := encode(gen_random_bytes(16), 'hex');
-begin
-  if not has_operator_perm(p_op, case when p_kind = 'driver' then 'drivers.manage' else 'staff.manage' end) then
-    raise exception 'not allowed';
-  end if;
-  if p_kind = 'staff' then
-    if p_role is null then raise exception 'role required'; end if;
-    if exists (select 1 from roles where id = p_role and name = 'Owner') then
-      raise exception 'cannot invite an Owner';
-    end if;
-    if not exists (select 1 from roles where id = p_role and scope = 'operator'
-                   and (operator_id is null or operator_id = p_op)) then
-      raise exception 'invalid role';
-    end if;
-  end if;
-  insert into invitations (operator_id, kind, role_id, token_hash, created_by)
-  values (p_op, p_kind, p_role, encode(digest(v_token, 'sha256'), 'hex'), auth.uid());
-  return v_token;
-end $$;
-
-create function public.accept_invitation(p_token text) returns void
-language plpgsql security definer set search_path = public, extensions as $$
-declare i invitations%rowtype;
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select * into i from invitations
-   where token_hash = encode(digest(p_token, 'sha256'), 'hex')
-     and accepted_at is null and expires_at > now() for update;
-  if not found then raise exception 'invalid or expired invitation'; end if;
-  if i.kind = 'staff' then
-    insert into operator_members (operator_id, user_id, role_id) values (i.operator_id, auth.uid(), i.role_id)
-    on conflict (operator_id, user_id) do update set role_id = excluded.role_id, status = 'active';
-  else
-    insert into drivers (operator_id, user_id) values (i.operator_id, auth.uid())
-    on conflict (operator_id, user_id) do update set status = 'active';
-  end if;
-  update invitations set accepted_by = auth.uid(), accepted_at = now() where id = i.id;
-end $$;
-
 revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
   public.book_seats(uuid,uuid,uuid,text[],text,text,date),
-  public.cancel_booking(uuid), public.release_expired_bookings(), public.create_operator(text),
-  public.review_operator(uuid,operator_status), public.create_invitation(uuid,text,uuid),
-  public.accept_invitation(text)
+  public.release_expired_bookings()
 from public, anon;
 
 grant execute on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text,date),
-  public.cancel_booking(uuid), public.create_operator(text), public.review_operator(uuid,operator_status),
-  public.create_invitation(uuid,text,uuid), public.accept_invitation(text)
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date)
 to authenticated;
 
 create function public.book_guest_seats(

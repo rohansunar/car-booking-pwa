@@ -21,7 +21,11 @@ create table public.profiles (
 -- tables/02_customers.sql
 -- Table: public.customers
 create table public.customers (
-  id uuid primary key references public.profiles(id) on delete cascade
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  phone      text,
+  email      text,
+  created_at timestamptz not null default now()
 );
 
 
@@ -164,10 +168,24 @@ create table public.trips (
   driver_user_id uuid references public.profiles(id),
   origin         text not null,
   destination    text not null,
-  departs_at     timestamptz not null,
-  arrives_at     timestamptz not null,
+  departs_at     timestamptz,
+  arrives_at     timestamptz,
+  departure_time time,
+  arrival_time   time,
+  operating_days smallint[],
+  service_start_date date,
+  service_end_date   date,
+  time_zone     text not null default 'Asia/Kolkata',
   status         text not null default 'scheduled' check (status in ('draft','scheduled','completed','cancelled')),
-  check (arrives_at > departs_at)
+  check (
+    (operating_days is null and departs_at is not null and arrives_at is not null
+      and arrives_at > departs_at and departure_time is null and arrival_time is null)
+    or (operating_days is not null and cardinality(operating_days) > 0
+      and operating_days <@ array[1,2,3,4,5,6,7]::smallint[]
+      and departs_at is null and arrives_at is null
+      and departure_time is not null and arrival_time is not null)
+  ),
+  check (service_end_date is null or service_start_date is null or service_end_date >= service_start_date)
 );
 
 
@@ -191,6 +209,8 @@ create table public.trip_stops (
   stop_order    int not null check (stop_order > 0),
   arrives_at    timestamptz,
   departs_at    timestamptz,
+  arrives_time  time,
+  departs_time  time,
   unique (trip_id, stop_order),
   unique (trip_id, id),
   check (arrives_at is null or departs_at is null or departs_at >= arrives_at)
@@ -199,7 +219,7 @@ create table public.trip_stops (
 
 -- tables/14c_trip_segments.sql
 -- A segment is one consecutive leg of a trip, such as Darjeeling -> Ghoom.
--- Fares and seat reservations attach to segments so seats can be reused on later legs.
+-- Seat reservations attach to legs; direct fares are keyed by stop pair separately.
 create table public.trip_segments (
   trip_id         uuid not null references public.trips(id) on delete cascade,
   segment_no      int not null,
@@ -212,9 +232,9 @@ create table public.trip_segments (
 );
 
 comment on table public.trip_segments is
-  'One consecutive route leg between two trip stops. Seat fares and reservations are stored per segment, allowing a seat to be reused on non-overlapping legs.';
+  'One consecutive route leg between two trip stops. Reservations use these legs to detect overlapping bookings.';
 comment on column public.trip_segments.segment_no is
-  'The stop_order of the starting stop; also identifies the segment used by fares and seat reservations.';
+  'The stop_order of the starting stop; identifies the atomic leg used for seat reservations.';
 comment on column public.trip_segments.from_stop_order is
   'stop_order of the first stop in this leg.';
 comment on column public.trip_segments.to_stop_order is
@@ -222,14 +242,17 @@ comment on column public.trip_segments.to_stop_order is
 
 
 -- tables/14d_trip_seat_fares.sql
--- Configure a fare for each seat on each segment; fares may vary by trip and seat.
+-- Store a direct fare for each seat and pickup/drop-off stop pair.
 create table public.trip_seat_fares (
-  trip_id    uuid not null,
-  segment_no int not null,
-  seat_code  text not null,
-  price      numeric(10,2) not null check (price >= 0),
-  primary key (trip_id, segment_no, seat_code),
-  foreign key (trip_id, segment_no) references public.trip_segments(trip_id, segment_no) on delete cascade
+  trip_id         uuid not null references public.trips(id) on delete cascade,
+  from_stop_order int not null,
+  to_stop_order   int not null,
+  seat_code       text not null,
+  price           numeric(10,2) not null check (price >= 0),
+  primary key (trip_id, from_stop_order, to_stop_order, seat_code),
+  foreign key (trip_id, from_stop_order) references public.trip_stops(trip_id, stop_order) on delete cascade,
+  foreign key (trip_id, to_stop_order) references public.trip_stops(trip_id, stop_order) on delete cascade,
+  check (to_stop_order > from_stop_order)
 );
 
 
@@ -241,20 +264,25 @@ create table public.bookings (
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
   end_stop_id     uuid not null,
-  booked_by       uuid not null references public.profiles(id),   -- who pressed the button
-  customer_id     uuid references public.profiles(id),            -- set when channel = customer
+  service_date    date not null,
+  booked_by       uuid references public.profiles(id),            -- null for guest bookings
+  customer_id     uuid not null references public.customers(id),
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
   channel         booking_channel not null,
-  passenger_name  text not null,
-  passenger_phone text,
   status          booking_status not null default 'pending',
   total_amount    numeric(10,2) not null check (total_amount >= 0),
+  upi_transaction_id text unique,
+  payment_status text not null default 'not_submitted'
+    check (payment_status in ('not_submitted','submitted','verified','rejected')),
   expires_at      timestamptz,                                    -- pending holds expire
   created_at      timestamptz not null default now(),
   unique (id, trip_id),
+  unique (id, trip_id, service_date),
   foreign key (trip_id, start_stop_id) references public.trip_stops(trip_id, id),
   foreign key (trip_id, end_stop_id) references public.trip_stops(trip_id, id),
-  check (start_stop_id <> end_stop_id)
+  check (start_stop_id <> end_stop_id),
+  check ((payment_status = 'not_submitted' and upi_transaction_id is null)
+      or (payment_status <> 'not_submitted' and upi_transaction_id is not null))
 );
 
 
@@ -264,10 +292,13 @@ create table public.booking_seats (
   id         uuid primary key default gen_random_uuid(),
   booking_id uuid not null,
   trip_id    uuid not null,
+  service_date date not null,
   seat_code  text not null,
   segment_no int not null,
   active     boolean not null default true,
   foreign key (booking_id, trip_id) references public.bookings(id, trip_id) on delete cascade,
+  foreign key (booking_id, trip_id, service_date)
+    references public.bookings(id, trip_id, service_date) on delete cascade,
   foreign key (trip_id, segment_no) references public.trip_segments(trip_id, segment_no),
   unique (booking_id, seat_code, segment_no)
 );
@@ -286,34 +317,246 @@ create table public.audit_log (
 );
 
 
+-- search_route_stop_pairs.sql
+-- One row per scheduled trip and valid pickup/dropoff stop pair.
+create or replace view public.search_route_stop_pairs
+with (security_invoker = true) as
+select
+  t.id as trip_id,
+  t.operator_id,
+  operator_row.name as operator_name,
+  t.vehicle_id,
+  vehicle.plate_no as vehicle_name,
+  vehicle.plate_no,
+  vehicle.seat_count as vehicle_seat_count,
+  pickup_location.name as trip_origin,
+  pickup_location.city as pickup_city,
+  dropoff_location.name as trip_destination,
+  dropoff_location.city as dropoff_city,
+  t.departs_at,
+  t.arrives_at,
+  t.departure_time,
+  t.arrival_time,
+  t.operating_days,
+  t.service_start_date,
+  t.service_end_date,
+  t.time_zone,
+  pickup.stop_order as pickup_order,
+  dropoff.stop_order as dropoff_order,
+  pickup.arrives_at as pickup_arrives_at,
+  pickup.departs_at as pickup_departs_at,
+  pickup.arrives_time as pickup_arrives_time,
+  pickup.departs_time as pickup_departs_time,
+  dropoff.arrives_at as dropoff_arrives_at,
+  dropoff.departs_at as dropoff_departs_at,
+  dropoff.arrives_time as dropoff_arrives_time,
+  dropoff.departs_time as dropoff_departs_time
+from public.trips t
+join public.operators operator_row on operator_row.id = t.operator_id
+join public.vehicles vehicle on vehicle.id = t.vehicle_id
+join public.trip_stops pickup on pickup.trip_id = t.id
+join public.locations pickup_location on pickup_location.id = pickup.location_id
+join public.trip_stops dropoff on dropoff.trip_id = t.id
+join public.locations dropoff_location on dropoff_location.id = dropoff.location_id
+where t.status = 'scheduled'
+  and dropoff.stop_order > pickup.stop_order
+  and (
+    select count(*)
+    from public.trip_segments segment
+    where segment.trip_id = t.id
+      and segment.segment_no >= pickup.stop_order
+      and segment.segment_no < dropoff.stop_order
+  ) = dropoff.stop_order - pickup.stop_order;
+
+comment on view public.search_route_stop_pairs is
+  'Scheduled trips paired with valid pickup and dropoff rows from trip_stops.';
+
+revoke all on public.search_route_stop_pairs from public, anon, authenticated;
+grant select on public.search_route_stop_pairs to service_role;
+
+
+-- search_route_available_seats.sql
+-- Count usable seats that are not reserved across any segment in the requested stop range.
+create or replace function public.search_route_available_seats(
+  p_trip_id uuid,
+  p_service_date date,
+  p_vehicle_seat_count integer,
+  p_from_stop_order integer,
+  p_to_stop_order integer
+)
+returns integer
+language sql stable security invoker set search_path = public as $$
+  select count(distinct seat.seat_code)::integer
+  from public.vehicle_layouts layout
+  cross join lateral jsonb_array_elements(layout.seat_rows) as row_data(seats)
+  cross join lateral jsonb_array_elements_text(
+    case when jsonb_typeof(row_data.seats) = 'array' then row_data.seats else '[]'::jsonb end
+  ) as seat(seat_code)
+  where layout.seat_count = p_vehicle_seat_count
+    and seat.seat_code <> 'D'
+    and not exists (
+      select 1
+      from public.booking_seats reserved
+      where reserved.trip_id = p_trip_id
+        and reserved.service_date = p_service_date
+        and reserved.active
+        and reserved.seat_code = seat.seat_code
+        and reserved.segment_no >= p_from_stop_order
+        and reserved.segment_no < p_to_stop_order
+    );
+$$;
+
+comment on function public.search_route_available_seats(uuid, date, integer, integer, integer) is
+  'Counts layout seats not reserved over the trip segment range between two stops.';
+
+revoke all on function public.search_route_available_seats(uuid, date, integer, integer, integer)
+  from public, anon, authenticated;
+grant execute on function public.search_route_available_seats(uuid, date, integer, integer, integer)
+  to service_role;
+
+
+-- search_available_routes.sql
+-- RPC flow: match requested stops, select the requested service date,
+-- count segment availability, then return the public result fields.
+create or replace function public.search_available_routes(
+  p_from text,
+  p_to text,
+  p_travel_date date,
+  p_min_seats integer,
+  p_time_zone text
+)
+returns table (
+  trip_id uuid,
+  operator_id uuid,
+  operator_name text,
+  vehicle_id uuid,
+  vehicle_name text,
+  plate_no text,
+  trip_origin text,
+  trip_destination text,
+  trip_departs_at timestamptz,
+  trip_arrives_at timestamptz,
+  from_stop_order integer,
+  to_stop_order integer,
+  travel_date date,
+  travel_time_minutes integer,
+  available_seat_count integer
+)
+language sql stable security invoker set search_path = public as $$
+  with
+  -- Match the requested names/cities and resolve local stop times for this date.
+  route_options as (
+    select pair.*,
+           coalesce(pair.departs_at,
+             (p_travel_date + pair.departure_time) at time zone pair.time_zone) as trip_departs_at,
+           coalesce(pair.arrives_at,
+             (p_travel_date + pair.arrival_time) at time zone pair.time_zone) as trip_arrives_at,
+           case when pair.operating_days is null
+             then (pair.departs_at at time zone pair.time_zone)::date
+             else p_travel_date
+           end as service_date,
+           coalesce(pair.pickup_departs_at, pair.pickup_arrives_at,
+             (p_travel_date + coalesce(pair.pickup_departs_time, pair.pickup_arrives_time, pair.departure_time))
+               at time zone pair.time_zone, pair.departs_at) as pickup_at,
+           coalesce(pair.dropoff_arrives_at, pair.dropoff_departs_at,
+             (p_travel_date + coalesce(pair.dropoff_arrives_time, pair.dropoff_departs_time, pair.arrival_time))
+               at time zone pair.time_zone, pair.arrives_at) as dropoff_at
+    from public.search_route_stop_pairs pair
+    where (lower(pair.trip_origin) = lower(trim(p_from))
+        or lower(pair.pickup_city) = lower(trim(p_from)))
+      and (lower(pair.trip_destination) = lower(trim(p_to))
+        or lower(pair.dropoff_city) = lower(trim(p_to)))
+  ),
+  -- Keep future departures that operate on the requested local calendar date.
+  scheduled_routes as (
+    select route.*
+    from route_options route
+    where (route.pickup_at at time zone p_time_zone)::date = p_travel_date
+      and route.pickup_at > now()
+      and (
+        (route.operating_days is null and route.trip_departs_at is not null
+          and route.trip_arrives_at is not null)
+        or (route.operating_days is not null
+          and extract(isodow from p_travel_date)::smallint = any(route.operating_days)
+          and (route.service_start_date is null or p_travel_date >= route.service_start_date)
+          and (route.service_end_date is null or p_travel_date <= route.service_end_date))
+      )
+  ),
+  -- Delegate seat counting so its reservation rules can be debugged independently.
+  route_inventory as (
+    select route.*,
+           public.search_route_available_seats(
+             route.trip_id,
+             route.service_date,
+             route.vehicle_seat_count,
+             route.pickup_order,
+             route.dropoff_order
+           ) as available_seat_count
+    from scheduled_routes route
+  )
+  -- Return the matched segment endpoints and the travel time between them.
+  select route.trip_id,
+         route.operator_id,
+         route.operator_name,
+         route.vehicle_id,
+         route.vehicle_name,
+         route.plate_no,
+         route.trip_origin,
+         route.trip_destination,
+         route.trip_departs_at,
+         route.trip_arrives_at,
+         route.pickup_order as from_stop_order,
+         route.dropoff_order as to_stop_order,
+         route.service_date as travel_date,
+         ceil(extract(epoch from (route.dropoff_at - route.pickup_at)) / 60)::integer as travel_time_minutes,
+         route.available_seat_count
+  from route_inventory route
+  where route.available_seat_count >= p_min_seats
+  order by route.pickup_at, route.trip_id;
+$$;
+
+comment on function public.search_available_routes(text, text, date, integer, text) is
+  'Finds available trip segments between the requested stops and service date.';
+
+revoke all on function public.search_available_routes(text, text, date, integer, text)
+  from public, anon, authenticated;
+grant execute on function public.search_available_routes(text, text, date, integer, text)
+  to service_role;
+
+
 -- 999_support.sql
 -- Functions, indexes, constraints, policies, views, and RPCs.
 
--- ---------- 3. PERMISSION CATALOG & ROLES ---------------------------
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, full_name, avatar_url, phone)
+  values (new.id, new.raw_user_meta_data->>'full_name',
+          new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'phone');
+  insert into customers (id, name, phone, email)
+  values (new.id, coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), new.email, 'Customer'),
+          new.raw_user_meta_data->>'phone', new.email);
+  return new;
+end $$;
 
--- ---------- 4. PLATFORM (ADMIN) STAFF -------------------------------
-
--- ---------- 5. OPERATORS & THEIR STAFF ------------------------------
+create index customers_email_lower_idx on public.customers (lower(email));
+create index customers_phone_normalized_idx on public.customers
+  (regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'));
 
 alter table public.roles
   add constraint roles_operator_fk foreign key (operator_id) references public.operators(id) on delete cascade;
 
 create index on public.operator_members (user_id);
 
--- Invite by one-time code (NOT by email: Apple "Hide My Email" breaks email matching)
-
--- ---------- 6. DRIVERS & AGENTS -------------------------------------
-
 create index on public.drivers (user_id);
-
--- Which operator (and optionally which vehicle) an agent may sell for.
-
--- ---------- 7. FLEET, TRIPS, BOOKINGS -------------------------------
 
 alter table public.agent_grants
   add constraint agent_grants_vehicle_fk foreign key (vehicle_id) references public.vehicles(id) on delete cascade;
 
-create index on public.trip_stops (location_id);
+create index trip_stops_location_id_idx on public.trip_stops (location_id);
+create index locations_name_lower_idx on public.locations (lower(name));
+create index locations_city_lower_idx on public.locations (lower(city));
+create index trips_status_departure_idx on public.trips (status, departs_at);
 create index on public.trips (operator_id, departs_at);
 create index on public.trips (driver_user_id);
 
@@ -322,14 +565,10 @@ create index on public.bookings (operator_id);
 create index on public.bookings (customer_id);
 create index on public.bookings (booked_by);
 
--- The unique partial index is what GUARANTEES no double-booking.
-
 create unique index booking_seats_one_active_seat_segment
-  on public.booking_seats (trip_id, seat_code, segment_no) where active;
+  on public.booking_seats (trip_id, service_date, seat_code, segment_no) where active;
 create index booking_seats_by_booking on public.booking_seats (booking_id);
 
--- ---------- 8. PERMISSION HELPER FUNCTIONS --------------------------
--- SECURITY DEFINER avoids RLS recursion; search_path is pinned for safety.
 create function public.has_platform_perm(perm text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -362,8 +601,6 @@ language sql stable security definer set search_path = public as $$
       and (g.vehicle_id is null or g.vehicle_id = veh));
 $$;
 
--- ---------- 9. SEED: PERMISSIONS & SYSTEM ROLES ---------------------
--- ---------- 10. ROW LEVEL SECURITY ----------------------------------
 alter table profiles          enable row level security;
 alter table customers         enable row level security;
 alter table permissions       enable row level security;
@@ -386,7 +623,6 @@ alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
 alter table audit_log         enable row level security;
 
--- profiles / customers
 create policy profiles_select on profiles for select to authenticated
   using (id = (select auth.uid()) or has_platform_perm('users.view'));
 create policy profiles_update on profiles for update to authenticated
@@ -394,40 +630,33 @@ create policy profiles_update on profiles for update to authenticated
 create policy customers_select on customers for select to authenticated
   using (id = (select auth.uid()));
 
--- catalog (read-only to clients)
 create policy permissions_select on permissions for select to authenticated using (true);
 create policy role_perms_select  on role_permissions for select to authenticated using (true);
 create policy roles_select on roles for select to authenticated
   using (operator_id is null or is_operator_member(operator_id));
 
--- platform staff (changes made via SQL editor / service role only)
 create policy platform_members_select on platform_members for select to authenticated
   using (user_id = (select auth.uid()) or has_platform_perm('platform_staff.manage'));
 
--- operators
 create policy operators_select on operators for select to authenticated
   using (status = 'approved' or owner_id = (select auth.uid())
          or is_operator_member(id) or has_platform_perm('operators.review'));
 create policy operators_update on operators for update to authenticated
   using (has_operator_perm(id, 'operator.manage')) with check (has_operator_perm(id, 'operator.manage'));
--- Column-level lock: operators may edit ONLY their name, never status/owner_id.
 revoke update on public.operators from authenticated;
 grant  update (name) on public.operators to authenticated;
 
--- operator staff + invitations (writes happen only through RPCs below)
 create policy op_members_select on operator_members for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'staff.view'));
 create policy invitations_select on invitations for select to authenticated
   using (has_operator_perm(operator_id, 'staff.manage'));
 
--- drivers
 create policy drivers_select on drivers for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'drivers.manage'));
 create policy drivers_write on drivers for all to authenticated
   using (has_operator_perm(operator_id, 'drivers.manage'))
   with check (has_operator_perm(operator_id, 'drivers.manage'));
 
--- agents (approval = platform staff via service role / dashboard)
 create policy agents_select on agents for select to authenticated
   using (user_id = (select auth.uid()) or has_platform_perm('users.view'));
 create policy agent_grants_select on agent_grants for select to authenticated
@@ -436,20 +665,17 @@ create policy agent_grants_write on agent_grants for all to authenticated
   using (has_operator_perm(operator_id, 'agents.manage'))
   with check (has_operator_perm(operator_id, 'agents.manage'));
 
--- vehicles
 create policy vehicles_select on vehicles for select to authenticated
   using (is_operator_member(operator_id));
 create policy vehicles_write on vehicles for all to authenticated
   using (has_operator_perm(operator_id, 'vehicles.manage'))
   with check (has_operator_perm(operator_id, 'vehicles.manage'));
 
--- Shared locations are read-only to authenticated users; writes use trusted admin/service paths.
 create policy locations_select on locations for select to authenticated
   using (exists (select 1 from trip_stops s join trips t on t.id = s.trip_id
     where s.location_id = locations.id
       and (t.status = 'scheduled' or is_operator_member(t.operator_id))));
 
--- trips: scheduled trips are public to signed-in users
 create policy trips_select on trips for select to authenticated
   using (status = 'scheduled' or is_operator_member(operator_id) or driver_user_id = (select auth.uid()));
 create policy trips_write on trips for all to authenticated
@@ -474,42 +700,19 @@ create policy trip_seat_fares_write on trip_seat_fares for all to authenticated
   using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
   with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 
--- bookings: READ only. All writes go through book_seats / cancel_booking.
 create policy bookings_select on bookings for select to authenticated
   using (customer_id = (select auth.uid())
          or booked_by = (select auth.uid())
          or has_operator_perm(operator_id, 'bookings.view')
          or has_platform_perm('bookings.view_all'));
 create policy booking_seats_select on booking_seats for select to authenticated
-  using (exists (select 1 from bookings b where b.id = booking_id));   -- inherits bookings RLS
+  using (exists (select 1 from bookings b where b.id = booking_id));
 
 create policy audit_select on audit_log for select to authenticated
   using (has_platform_perm('bookings.view_all'));
 
--- ---------- 11. DRIVER VIEW (limited columns, own trips only) -------
--- Drivers get NO policy on bookings. They read this view instead.
-create view public.driver_manifest as
-select t.id as trip_id, t.origin, t.destination, t.departs_at, t.arrives_at,
-       b.id as booking_id, b.passenger_name, b.passenger_phone,
-       pickup.name as pickup_location,
-       dropoff.name as dropoff_location,
-       array_agg(distinct bs.seat_code order by bs.seat_code) as seats
-from trips t
-join bookings b on b.trip_id = t.id and b.status = 'confirmed'
-join trip_stops start_stop on start_stop.id = b.start_stop_id
-join locations pickup on pickup.id = start_stop.location_id
-join trip_stops end_stop on end_stop.id = b.end_stop_id
-join locations dropoff on dropoff.id = end_stop.location_id
-join booking_seats bs on bs.booking_id = b.id and bs.active
-where t.driver_user_id = (select auth.uid())
-group by t.id, t.origin, t.destination, t.departs_at, t.arrives_at,
-         b.id, b.passenger_name, b.passenger_phone,
-         pickup.name, dropoff.name;
-revoke all on public.driver_manifest from anon;
-grant select on public.driver_manifest to authenticated;
 
--- ---------- 12. RPCs (the ONLY write path for sensitive data) -------
--- Return pickup choices from this trip only, excluding its final stop.
+
 create function public.trip_pickup_points(p_trip uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
                arrives_at timestamptz, departs_at timestamptz)
@@ -525,13 +728,11 @@ language sql stable security definer set search_path = public as $$
          where seg.trip_id = p_trip and seg.segment_no >= s.stop_order
            and seg.segment_no < (select max(last_stop.stop_order)
                                  from trip_stops last_stop where last_stop.trip_id = p_trip))
-        = (select max(last_stop.stop_order) - s.stop_order
-           from trip_stops last_stop where last_stop.trip_id = p_trip)
+       = (select max(last_stop.stop_order) - s.stop_order
+          from trip_stops last_stop where last_stop.trip_id = p_trip)
   order by s.stop_order;
 $$;
 
--- Return only later stops on the same trip, so drop-off cannot precede pickup
--- or come from a different route.
 create function public.trip_drop_points(p_trip uuid, p_pickup_stop uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
                arrives_at timestamptz, departs_at timestamptz)
@@ -547,11 +748,10 @@ language sql stable security definer set search_path = public as $$
     and (select count(*) from trip_segments seg
          where seg.trip_id = p_trip and seg.segment_no >= pickup.stop_order
            and seg.segment_no < drop_stop.stop_order)
-        = drop_stop.stop_order - pickup.stop_order
+       = drop_stop.stop_order - pickup.stop_order
   order by drop_stop.stop_order;
 $$;
 
--- Seats already occupied on any segment between the selected trip stops.
 create function public.taken_seats(p_trip uuid, p_from_stop uuid, p_to_stop uuid) returns text[]
 language sql stable security definer set search_path = public as $$
   with route as (
@@ -565,23 +765,69 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
--- Reserve a set of seats over a selected portion of the trip.
--- Each seat is inserted once for every segment traveled. The partial unique index
--- makes overlapping seat reservations impossible, while allowing reuse after drop-off.
-create function public.book_seats(
+-- Reuse customer records by normalized phone or email while serializing concurrent inserts.
+create function public.find_or_create_customer(p_name text, p_phone text, p_email text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := nullif(trim(p_name), '');
+  v_phone text := nullif(trim(p_phone), '');
+  v_phone_key text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g'), '');
+  v_email text := nullif(lower(trim(p_email)), '');
+  v_key text;
+  v_matches uuid[];
+  v_customer uuid;
+begin
+  if v_name is null then raise exception 'customer name is required'; end if;
+
+  for v_key in
+    select lock_key from unnest(array[
+      case when v_phone_key is not null then 'phone:' || v_phone_key end,
+      case when v_email is not null then 'email:' || v_email end
+    ]) as locks(lock_key)
+    where lock_key is not null order by lock_key
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
+  end loop;
+
+  select array_agg(distinct c.id) into v_matches
+  from customers c
+  where (v_phone_key is not null and regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') = v_phone_key)
+     or (v_email is not null and lower(c.email) = v_email);
+
+  if coalesce(cardinality(v_matches), 0) > 1 then
+    raise exception 'customer phone and email belong to different records';
+  elsif cardinality(v_matches) = 1 then
+    v_customer := v_matches[1];
+    update customers set name = v_name,
+      phone = coalesce(v_phone, phone), email = coalesce(v_email, email)
+    where id = v_customer;
+    return v_customer;
+  end if;
+
+  insert into customers (name, phone, email)
+  values (v_name, v_phone, v_email)
+  returning id into v_customer;
+  return v_customer;
+end $$;
+
+revoke all on function public.find_or_create_customer(text,text,text) from public, anon, authenticated;
+create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
-  p_passenger_name text, p_passenger_phone text default null)
+  p_passenger_name text, p_passenger_phone text default null,
+  p_service_date date default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
   v_trip trips%rowtype;
   v_from_order int;
   v_to_order int;
+  v_service_date date;
+  v_departure_at timestamptz;
   v_segment_count int;
   v_fare_count int;
   v_total numeric(10,2);
   v_channel booking_channel;
-  v_agent uuid; v_customer uuid;
+  v_agent uuid; v_contact_customer uuid;
   v_id uuid;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
@@ -592,9 +838,27 @@ begin
   end if;
 
   select * into v_trip from trips where id = p_trip for update;
-  if not found or v_trip.status <> 'scheduled' or v_trip.departs_at <= now() then
-    raise exception 'trip not bookable';
+  if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
+  v_service_date := coalesce(p_service_date, (v_trip.departs_at at time zone v_trip.time_zone)::date);
+  if v_service_date is null then raise exception 'service date is required for recurring trips'; end if;
+  if v_trip.operating_days is null then
+    if p_service_date is not null and v_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
+      raise exception 'service date does not match this trip';
+    end if;
+    v_departure_at := v_trip.departs_at;
+  else
+    if not (extract(isodow from v_service_date)::smallint = any(v_trip.operating_days)) then
+      raise exception 'trip does not operate on the selected date';
+    end if;
+    if v_trip.service_start_date is not null and v_service_date < v_trip.service_start_date then
+      raise exception 'trip service has not started';
+    end if;
+    if v_trip.service_end_date is not null and v_service_date > v_trip.service_end_date then
+      raise exception 'trip service has ended';
+    end if;
+    v_departure_at := (v_service_date + v_trip.departure_time) at time zone v_trip.time_zone;
   end if;
+  if v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops
    where trip_id = p_trip and id = p_from_stop;
@@ -628,10 +892,10 @@ begin
     into v_fare_count, v_total
   from trip_seat_fares f
   where f.trip_id = p_trip
-    and f.segment_no >= v_from_order and f.segment_no < v_to_order
+    and f.from_stop_order = v_from_order and f.to_stop_order = v_to_order
     and f.seat_code = any(p_seats);
-  if v_fare_count <> v_segment_count * cardinality(p_seats) then
-    raise exception 'fare is not configured for every selected seat and segment';
+  if v_fare_count <> cardinality(p_seats) then
+    raise exception 'fare is not configured for every selected seat and route';
   end if;
 
   if has_operator_perm(v_trip.operator_id, 'bookings.create') then
@@ -639,23 +903,24 @@ begin
   elsif agent_can_book(v_trip.operator_id, v_trip.vehicle_id) then
     v_channel := 'agent'; v_agent := v_uid;
   else
-    v_channel := 'customer'; v_customer := v_uid;
+    v_channel := 'customer';
   end if;
 
+  v_contact_customer := public.find_or_create_customer(p_passenger_name, p_passenger_phone, null);
+
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
-                        booked_by, customer_id, agent_id, channel,
-                        passenger_name, passenger_phone, status, total_amount, expires_at)
-  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop,
-          v_uid, v_customer, v_agent, v_channel,
-          p_passenger_name, p_passenger_phone,
+                        service_date, booked_by, customer_id, agent_id, channel,
+                        status, total_amount, expires_at)
+  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
+          v_uid, v_contact_customer, v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
           case when v_channel = 'customer' then now() + interval '10 minutes' end)
   returning id into v_id;
 
   begin
-    insert into booking_seats (booking_id, trip_id, seat_code, segment_no)
-    select v_id, p_trip, seat_code, segment_no
+    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no)
+    select v_id, p_trip, v_service_date, seat_code, segment_no
     from unnest(p_seats) as selected(seat_code)
     cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
   exception when unique_violation then
@@ -670,21 +935,8 @@ begin
   return v_id;
 end $$;
 
-create function public.cancel_booking(p_booking uuid) returns void
-language plpgsql security definer set search_path = public as $$
-declare b bookings%rowtype; v_uid uuid := auth.uid();
-begin
-  select * into b from bookings where id = p_booking for update;
-  if not found then raise exception 'not found'; end if;
-  if not (b.customer_id = v_uid or b.booked_by = v_uid or has_operator_perm(b.operator_id, 'bookings.cancel')) then
-    raise exception 'not allowed';
-  end if;
-  update bookings set status = 'cancelled' where id = p_booking;
-  update booking_seats set active = false where booking_id = p_booking;
-  insert into audit_log (actor_id, action, entity, entity_id) values (v_uid, 'booking.cancel', 'booking', p_booking);
-end $$;
 
--- Schedule with pg_cron every minute: release unpaid holds.
+
 create function public.release_expired_bookings() returns void
 language sql security definer set search_path = public as $$
   with x as (update bookings set status = 'cancelled'
@@ -692,86 +944,158 @@ language sql security definer set search_path = public as $$
   update booking_seats set active = false where booking_id in (select id from x);
 $$;
 
--- Apply to become an operator (starts as 'pending', caller becomes Owner).
-create function public.create_operator(p_name text) returns uuid
-language plpgsql security definer set search_path = public as $$
-declare v_op uuid; v_owner_role uuid;
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select id into v_owner_role from roles where scope = 'operator' and operator_id is null and name = 'Owner';
-  insert into operators (name, owner_id) values (p_name, auth.uid()) returning id into v_op;
-  insert into operator_members (operator_id, user_id, role_id) values (v_op, auth.uid(), v_owner_role);
-  return v_op;
-end $$;
-
--- Platform staff approve / suspend operators.
-create function public.review_operator(p_op uuid, p_status operator_status) returns void
-language plpgsql security definer set search_path = public as $$
-begin
-  if not has_platform_perm('operators.review') then raise exception 'not allowed'; end if;
-  update operators set status = p_status where id = p_op;
-  insert into audit_log (actor_id, action, entity, entity_id, detail)
-  values (auth.uid(), 'operator.review', 'operator', p_op, jsonb_build_object('status', p_status));
-end $$;
-
--- Invite staff or a driver with a one-time code. Returns the plain code ONCE.
-create function public.create_invitation(p_op uuid, p_kind text, p_role uuid default null) returns text
-language plpgsql security definer set search_path = public, extensions as $$
-declare v_token text := encode(gen_random_bytes(16), 'hex');
-begin
-  if not has_operator_perm(p_op, case when p_kind = 'driver' then 'drivers.manage' else 'staff.manage' end) then
-    raise exception 'not allowed';
-  end if;
-  if p_kind = 'staff' then
-    if p_role is null then raise exception 'role required'; end if;
-    if exists (select 1 from roles where id = p_role and name = 'Owner') then
-      raise exception 'cannot invite an Owner';                      -- no privilege escalation
-    end if;
-    if not exists (select 1 from roles where id = p_role and scope = 'operator'
-                   and (operator_id is null or operator_id = p_op)) then
-      raise exception 'invalid role';
-    end if;
-  end if;
-  insert into invitations (operator_id, kind, role_id, token_hash, created_by)
-  values (p_op, p_kind, p_role, encode(digest(v_token, 'sha256'), 'hex'), auth.uid());
-  return v_token;
-end $$;
-
-create function public.accept_invitation(p_token text) returns void
-language plpgsql security definer set search_path = public, extensions as $$
-declare i invitations%rowtype;
-begin
-  if auth.uid() is null then raise exception 'not authenticated'; end if;
-  select * into i from invitations
-   where token_hash = encode(digest(p_token, 'sha256'), 'hex')
-     and accepted_at is null and expires_at > now() for update;
-  if not found then raise exception 'invalid or expired invitation'; end if;
-  if i.kind = 'staff' then
-    insert into operator_members (operator_id, user_id, role_id) values (i.operator_id, auth.uid(), i.role_id)
-    on conflict (operator_id, user_id) do update set role_id = excluded.role_id, status = 'active';
-  else
-    insert into drivers (operator_id, user_id) values (i.operator_id, auth.uid())
-    on conflict (operator_id, user_id) do update set status = 'active';
-  end if;
-  update invitations set accepted_by = auth.uid(), accepted_at = now() where id = i.id;
-end $$;
-
--- Lock down function execution: signed-in users only, never anon.
 revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text),
-  public.cancel_booking(uuid), public.release_expired_bookings(), public.create_operator(text),
-  public.review_operator(uuid,operator_status), public.create_invitation(uuid,text,uuid),
-  public.accept_invitation(text)
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date),
+  public.release_expired_bookings()
 from public, anon;
 
 grant execute on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text),
-  public.cancel_booking(uuid), public.create_operator(text), public.review_operator(uuid,operator_status),
-  public.create_invitation(uuid,text,uuid), public.accept_invitation(text)
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date)
 to authenticated;
+
+create function public.book_guest_seats(
+  p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
+  p_customer_name text, p_customer_phone text, p_customer_email text, p_service_date date)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_trip trips%rowtype;
+  v_from_order int;
+  v_to_order int;
+  v_departure_at timestamptz;
+  v_segment_count int;
+  v_fare_count int;
+  v_total numeric(10,2);
+  v_customer uuid;
+  v_id uuid;
+begin
+  if p_seats is null or cardinality(p_seats) = 0 then raise exception 'no seats selected'; end if;
+  if cardinality(p_seats) <> (select count(distinct seat_code) from unnest(p_seats) as s(seat_code)) then
+    raise exception 'duplicate seats selected';
+  end if;
+  if nullif(trim(p_customer_name), '') is null then raise exception 'customer name is required'; end if;
+  if nullif(trim(p_customer_phone), '') is null or nullif(trim(p_customer_email), '') is null then
+    raise exception 'customer phone and email are required';
+  end if;
+
+  select * into v_trip from trips where id = p_trip for update;
+  if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
+  if p_service_date is null then raise exception 'service date is required'; end if;
+  if v_trip.operating_days is null then
+    if p_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
+      raise exception 'service date does not match this trip';
+    end if;
+    v_departure_at := v_trip.departs_at;
+  else
+    if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
+      raise exception 'trip does not operate on the selected date';
+    end if;
+    if v_trip.service_start_date is not null and p_service_date < v_trip.service_start_date then
+      raise exception 'trip service has not started';
+    end if;
+    if v_trip.service_end_date is not null and p_service_date > v_trip.service_end_date then
+      raise exception 'trip service has ended';
+    end if;
+    v_departure_at := (p_service_date + v_trip.departure_time) at time zone v_trip.time_zone;
+  end if;
+  if v_departure_at <= now() then raise exception 'trip not bookable'; end if;
+
+  select stop_order into v_from_order from trip_stops where trip_id = p_trip and id = p_from_stop;
+  if not found then raise exception 'invalid pickup stop'; end if;
+  select stop_order into v_to_order from trip_stops where trip_id = p_trip and id = p_to_stop;
+  if not found or v_to_order <= v_from_order then raise exception 'invalid drop-off stop'; end if;
+
+  if exists (
+    select 1 from unnest(p_seats) as selected(seat_code)
+    where not exists (
+      select 1 from vehicles v
+      join vehicle_layouts vl on vl.seat_count = v.seat_count
+      cross join lateral jsonb_array_elements(vl.seat_rows) as layout_row(row_json)
+      cross join lateral jsonb_array_elements_text(layout_row.row_json) as layout_seat(seat_code)
+      where v.id = v_trip.vehicle_id and layout_seat.seat_code = selected.seat_code
+        and layout_seat.seat_code <> 'D'
+    )
+  ) then raise exception 'one or more selected seats are not bookable'; end if;
+
+  select count(*) into v_segment_count from trip_segments
+  where trip_id = p_trip and segment_no >= v_from_order and segment_no < v_to_order;
+  if v_segment_count <> v_to_order - v_from_order then
+    raise exception 'trip route is missing one or more segments';
+  end if;
+  select count(*), coalesce(sum(price), 0) into v_fare_count, v_total
+  from trip_seat_fares
+  where trip_id = p_trip and from_stop_order = v_from_order and to_stop_order = v_to_order
+    and seat_code = any(p_seats);
+  if v_fare_count <> cardinality(p_seats) then
+    raise exception 'fare is not configured for every selected seat and route';
+  end if;
+
+  v_customer := public.find_or_create_customer(p_customer_name, p_customer_phone, p_customer_email);
+
+  insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id, service_date,
+                        booked_by, customer_id, channel, status, total_amount, expires_at)
+  values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
+          null, v_customer, 'customer', 'pending', v_total, now() + interval '10 minutes')
+  returning id into v_id;
+
+  begin
+    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no)
+    select v_id, p_trip, p_service_date, seat_code, segment_no
+    from unnest(p_seats) as selected(seat_code)
+    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
+  exception when unique_violation then
+    raise exception 'one or more selected seats are already booked for part of this route';
+  end;
+
+  insert into audit_log (actor_id, action, entity, entity_id, detail)
+  values (null, 'booking.create', 'booking', v_id,
+          jsonb_build_object('channel', 'guest', 'seats', p_seats,
+                             'from_stop', p_from_stop, 'to_stop', p_to_stop,
+                             'total_amount', v_total));
+  return v_id;
+end $$;
+
+revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) from public, anon, authenticated;
+grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) to service_role;
+
+create function public.submit_guest_booking_payment(p_booking uuid, p_utr text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  v_booking bookings%rowtype;
+begin
+  if p_utr is null or p_utr !~ '^[A-Za-z0-9/-]{6,64}$' then
+    raise exception 'invalid UPI transaction ID';
+  end if;
+
+  select * into v_booking from bookings where id = p_booking for update;
+  if not found or v_booking.booked_by is not null then raise exception 'guest booking not found'; end if;
+  if v_booking.status <> 'pending' or v_booking.payment_status <> 'not_submitted' then
+    raise exception 'booking is not awaiting payment submission';
+  end if;
+  if v_booking.expires_at is null or v_booking.expires_at <= now() then
+    raise exception 'booking payment hold expired';
+  end if;
+  if not exists (select 1 from booking_seats where booking_id = p_booking and active) then
+    raise exception 'booking has no active seats';
+  end if;
+
+  update bookings
+  set upi_transaction_id = p_utr,
+      payment_status = 'submitted',
+      status = 'confirmed',
+      expires_at = null
+  where id = p_booking;
+
+  insert into audit_log (actor_id, action, entity, entity_id, detail)
+  values (null, 'booking.payment_submitted', 'booking', p_booking,
+          jsonb_build_object('payment_status', 'submitted'));
+  return p_booking;
+end $$;
+
+revoke all on function public.submit_guest_booking_payment(uuid,text) from public, anon, authenticated;
+grant execute on function public.submit_guest_booking_payment(uuid,text) to service_role;

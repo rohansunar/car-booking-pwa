@@ -44,7 +44,7 @@ export async function handleSubmitBookingPayment(
       return Response.json({ error: "This UPI transaction ID has already been submitted." }, { status: 409 });
     }
     if (/not found/i.test(message)) return Response.json({ error: "Guest booking not found." }, { status: 404 });
-    if (/expired|not awaiting|no active seats/i.test(message)) {
+    if (/expired|awaiting payment|no active seats/i.test(message)) {
       return Response.json({ error: message }, { status: 409 });
     }
     return Response.json({ error: "Unable to submit payment reference." }, { status: 500 });

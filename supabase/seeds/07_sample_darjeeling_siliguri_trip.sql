@@ -1,6 +1,6 @@
 -- Search demo for Darjeeling -> Siliguri, departing two days after db reset.
--- db reset starts with no signed-up users, so create a local demo auth user when
--- no profile is available. The auth trigger creates its profile and customer.
+-- db reset starts with no signed-up users, so create a local demo account and
+-- its public profile/customer records when no profile is available.
 
 do $$
 declare
@@ -40,6 +40,16 @@ begin
       now(),
       now()
     ) on conflict (id) do nothing;
+
+    -- Local resets may not install an auth.users trigger, so ensure the demo
+    -- account's public records exist even when handle_new_user is not attached.
+    insert into public.profiles (id, full_name)
+    values ('10000000-0000-4000-8000-000000000001', 'RideBook Demo Owner')
+    on conflict (id) do nothing;
+
+    insert into public.customers (id, name, email)
+    values ('10000000-0000-4000-8000-000000000001', 'RideBook Demo Owner', 'ridebook-demo-owner@local.test')
+    on conflict (id) do nothing;
 
     select id into sample_owner_id
     from public.profiles

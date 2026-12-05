@@ -42,7 +42,7 @@ The `search-available-routes` Edge Function validates the request and makes one 
 
 For debugging, inspect candidate stops with `select * from public.search_route_stop_pairs where lower(trip_origin) like '%darjeeling%' limit 20;`. Then call `search_available_routes` with the same `from`, `to`, date, seat count, and timezone as the Edge Function request. The CTE comments describe which filter to inspect if a candidate disappears.
 
-Apply database migrations before deploying the Edge Function. Use `supabase migration up --local` for a running local database or `supabase db push` for a linked database; the route-search migration reloads PostgREST's schema cache so the RPC is immediately discoverable. `migration up` applies pending migrations without resetting local data.
+Apply database migrations before deploying the Edge Function. Use `supabase migration up --local` for a running local database or `supabase db push` for a linked database; the booking RPC migration reloads PostgREST's schema cache so the function is immediately discoverable. `migration up` applies pending migrations without resetting local data.
 
 # Get one vehicle's seat layout
 
