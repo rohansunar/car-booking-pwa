@@ -31,11 +31,12 @@ export async function handleOperatorVehicles(request: Request, store: OperatorVe
   if (request.method === "GET" || request.method === "POST") {
     const body = request.method === "POST" ? await readBody(request) : null;
     if (request.method === "POST" && !body) return json({ error: "Request body must be valid JSON." }, 400);
-    const operatorId = url.searchParams.get("operator_id") ?? (request.method === "POST" ? body?.operator_id : null);
-    if (!isUuid(operatorId)) return json({ error: "Provide a valid operator_id." }, 400);
     try {
-      // The service uses an admin client, so enforce operator permissions before every operation.
-      if (!(await store.authorize(token, operatorId))) return json({ error: "You are not authorized to manage vehicles for this operator." }, 403);
+      const userId = await store.getUserId(token);
+      if (!userId) return json({ error: "A valid bearer token is required." }, 401);
+      const operatorId = await store.getOperatorId(userId);
+      if (!operatorId) return json({ error: "No active operator is linked to this account." }, 403);
+      if (!(await store.authorize(userId, operatorId))) return json({ error: "You are not authorized to manage vehicles for this operator." }, 403);
       if (request.method === "GET") return json({ vehicles: await store.list(operatorId) });
       const fields = parseVehicleFields(body!);
       if (!fields) return json({ error: "Provide a plate_no (up to 20 characters) and a valid seat_count." }, 400);
@@ -52,9 +53,11 @@ export async function handleOperatorVehicles(request: Request, store: OperatorVe
     const fields = request.method === "PATCH" && body ? parseVehicleFields(body) : null;
     if (request.method === "PATCH" && !fields) return json({ error: "Provide a plate_no (up to 20 characters) and a valid seat_count." }, 400);
     try {
-      const operatorId = await store.getOperatorId(vehicleId);
+      const userId = await store.getUserId(token);
+      if (!userId) return json({ error: "A valid bearer token is required." }, 401);
+      const operatorId = await store.getVehicleOperatorId(vehicleId);
       if (!operatorId) return json({ error: "Vehicle not found." }, 404);
-      if (!(await store.authorize(token, operatorId))) return json({ error: "You are not authorized to manage vehicles for this operator." }, 403);
+      if (!(await store.authorize(userId, operatorId))) return json({ error: "You are not authorized to manage vehicles for this operator." }, 403);
       if (request.method === "PATCH") {
         const vehicle = await store.update(vehicleId, fields!);
         return vehicle ? json({ vehicle }) : json({ error: "Vehicle not found." }, 404);

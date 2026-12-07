@@ -48,3 +48,12 @@ Update seed data if required and table structured if required
 2. function/API to update operator single vehicle details
 3. function/API to list operator's all vehicles
 4. function/API to delete operator single vehicle
+
+
+
+1. function/API to create/add operator single vehicle details
+    1. add plate_no
+    2. add seat_count that will pick from vehicle_layout
+2. function/API to update operator single vehicle details
+3. function/API to list operator's all vehicles
+4. function/API to delete operator single vehicle

@@ -93,6 +93,112 @@ Send `plate_no` and `seat_count` in the JSON body. The response is `{ "vehicle":
 
 **Response:** `{ "deleted": true }`. A vehicle referenced by existing trips cannot be deleted.
 
+## Operator Trips
+
+All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Trip listing and creation are scoped to a vehicle; the operator is resolved from that vehicle. Updates and deletes are scoped to the trip's operator.
+
+**Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips`
+
+Trip requests include `origin`, `destination`, `time_zone`, `status`, and `driver_user_id` (use `null` when no driver is assigned). Provide one of these schedule forms:
+
+- One-time trip: `departs_at` and `arrives_at` as timestamps; set `departure_time`, `arrival_time`, and `operating_days` to `null`.
+- Recurring trip: `departure_time`, `arrival_time`, and `operating_days` (ISO weekdays, 1–7); set `departs_at` and `arrives_at` to `null`. `service_start_date` and `service_end_date` are optional dates for recurring trips.
+
+`status` accepts `draft`, `scheduled`, `completed`, or `cancelled`.
+
+### Add a trip to a vehicle
+
+**Method:** `POST`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips`
+
+Complete request body for a one-time trip (includes every accepted field):
+
+```json
+{
+  "vehicle_id": "40000000-0000-4000-8000-000000000001",
+  "origin": "Darjeeling",
+  "destination": "Siliguri",
+  "departs_at": "2026-12-08T00:30:00+00:00",
+  "arrives_at": "2026-12-08T05:00:00+00:00",
+  "departure_time": null,
+  "arrival_time": null,
+  "operating_days": null,
+  "service_start_date": null,
+  "service_end_date": null,
+  "time_zone": "Asia/Kolkata",
+  "status": "scheduled",
+  "driver_user_id": null
+}
+```
+
+Complete request body for a recurring trip (replace `vehicle_id` and `driver_user_id` with IDs from your project):
+
+```json
+{
+  "vehicle_id": "40000000-0000-4000-8000-000000000001",
+  "origin": "Darjeeling",
+  "destination": "Siliguri",
+  "departs_at": null,
+  "arrives_at": null,
+  "departure_time": "06:00:00",
+  "arrival_time": "10:30:00",
+  "operating_days": [1, 3, 5],
+  "service_start_date": "2026-12-08",
+  "service_end_date": "2027-03-31",
+  "time_zone": "Asia/Kolkata",
+  "status": "scheduled",
+  "driver_user_id": "30000000-0000-4000-8000-000000000001"
+}
+```
+
+**Response:** HTTP `201` with the created trip, including `id`, `operator_id`, `vehicle_id`, `driver_user_id`, all schedule fields, `origin`, `destination`, `time_zone`, and `status`.
+
+### List trips for a vehicle
+
+**Method:** `GET`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips?vehicle_id=<vehicle_uuid>`
+
+**Response:** `{ "trips": [] }` (each trip object has the same fields returned by add).
+
+### Update a trip
+
+**Method:** `PATCH`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips?trip_id=<trip_uuid>`
+
+Send every editable trip field in the JSON body. `vehicle_id` is omitted because the trip stays attached to its current vehicle.
+
+```json
+{
+  "origin": "Darjeeling",
+  "destination": "Siliguri",
+  "departs_at": "2026-12-08T00:30:00+00:00",
+  "arrives_at": "2026-12-08T05:00:00+00:00",
+  "departure_time": null,
+  "arrival_time": null,
+  "operating_days": null,
+  "service_start_date": null,
+  "service_end_date": null,
+  "time_zone": "Asia/Kolkata",
+  "status": "scheduled",
+  "driver_user_id": null
+}
+```
+
+The response is `{ "trip": { ...updated trip fields } }`.
+
+### Delete a trip
+
+**Method:** `DELETE`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips?trip_id=<trip_uuid>`
+
+**Response:** `{ "deleted": true }`. A trip referenced by existing bookings cannot be deleted (HTTP `409`).
+
+Invalid request bodies return HTTP `400` with a `details` array of `{ "field", "message" }` validation errors.
+
 ## Create Booking
 
 **Method:** `POST`

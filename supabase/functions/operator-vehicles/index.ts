@@ -5,7 +5,6 @@ import { OperatorVehicleService } from "./vehicle-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    const userId = typeof ctx.userClaims?.id === "string" ? ctx.userClaims.id : "";
-    return handleOperatorVehicles(request, new OperatorVehicleService(ctx.supabaseAdmin), userId);
+    return handleOperatorVehicles(request, new OperatorVehicleService(ctx.supabaseAdmin));
   }),
 };

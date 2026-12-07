@@ -3,15 +3,17 @@ import type { OperatorVehicleStore, VehicleInput } from "./types.ts";
 export class OperatorVehicleService implements OperatorVehicleStore {
   constructor(private readonly db: any) {}
 
-  async authorize(token: string, operatorId: string): Promise<boolean> {
-    // Resolve the bearer token explicitly because this function uses the service role client.
-    const { data: auth, error: authError } = await this.db.auth.getUser(token);
-    console.log("User", auth, "authError", authError)
-    if (authError || !auth.user) return false;
+  async getUserId(token: string): Promise<string | null> {
+    // Validate the caller token separately because vehicle queries use the admin client.
+    const { data, error } = await this.db.auth.getUser(token);
+    if (error || !data.user) return null;
+    return data.user.id;
+  }
+
+  async authorize(userId: string, operatorId: string): Promise<boolean> {
     const { data: membership, error: membershipError } = await this.db.from("operator_members")
       .select("role_id")
-      .eq("operator_id", operatorId)
-      .eq("user_id", auth.user.id)
+      .eq("user_id", userId)
       .eq("status", "active")
       .maybeSingle();
     if (membershipError || !membership) return false;
@@ -29,7 +31,15 @@ export class OperatorVehicleService implements OperatorVehicleStore {
     return data ?? [];
   }
 
-  async getOperatorId(vehicleId: string): Promise<string | null> {
+  async getOperatorId(userId: string): Promise<string | null> {
+    // Use the user's earliest active membership as their default operator.
+    const { data, error } = await this.db.from("operator_members").select("operator_id")
+      .eq("user_id", userId).eq("status", "active").order("created_at").limit(1).maybeSingle();
+    if (error) throw error;
+    return data?.operator_id ?? null;
+  }
+
+  async getVehicleOperatorId(vehicleId: string): Promise<string | null> {
     const { data, error } = await this.db.from("vehicles").select("operator_id").eq("id", vehicleId).maybeSingle();
     if (error) throw error;
     return data?.operator_id ?? null;
