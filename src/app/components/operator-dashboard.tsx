@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
 import Link from 'next/link'
+import SessionTokens from '@/src/app/components/session-tokens'
 import rides from '@/src/data/rides.json'
 import vehicleLayouts from '@/src/data/vehicle-layouts.json'
 import sampleBookingData from '@/src/data/operator-bookings.json'
@@ -421,16 +422,19 @@ export default function OperatorDashboard({ operatorEmail, operatorName }: { ope
               )}
 
               {tab === 'profile' && (
-                <form key={`${profile.name}:${profile.email}:${profile.phone}:${profile.whatsapp}`} onSubmit={saveProfile} className="max-w-3xl rounded-2xl border border-[#e2e9e3] bg-white p-5 shadow-sm sm:p-7">
-                  <div className="mb-6"><h2 className="text-lg font-semibold">Operator profile</h2><p className="mt-1 text-sm text-[#718078]">Keep your contact details up to date for your passengers.</p></div>
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Business name"><TextInput required name="name" autoComplete="name" defaultValue={profile.name} /></Field>
-                    <Field label="Contact email"><TextInput required type="email" name="email" autoComplete="email" defaultValue={profile.email} /></Field>
-                    <Field label="Phone number"><TextInput type="tel" name="phone" autoComplete="tel" defaultValue={profile.phone} placeholder="+91 98765 43210" /></Field>
-                    <Field label="WhatsApp number"><TextInput type="tel" name="whatsapp" defaultValue={profile.whatsapp} placeholder="+91 98765 43210" /></Field>
-                  </div>
-                  <div className="mt-6 flex flex-wrap items-center gap-4"><button type="submit" className="rounded-xl bg-[#1d493d] px-5 py-3 text-sm font-semibold text-white hover:bg-[#28604f]">Save profile</button>{savedMessage && <p role="status" className="text-sm font-medium text-[#39725a]">{savedMessage}</p>}</div>
-                </form>
+                <>
+                  <form key={`${profile.name}:${profile.email}:${profile.phone}:${profile.whatsapp}`} onSubmit={saveProfile} className="max-w-3xl rounded-2xl border border-[#e2e9e3] bg-white p-5 shadow-sm sm:p-7">
+                    <div className="mb-6"><h2 className="text-lg font-semibold">Operator profile</h2><p className="mt-1 text-sm text-[#718078]">Keep your contact details up to date for your passengers.</p></div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field label="Business name"><TextInput required name="name" autoComplete="name" defaultValue={profile.name} /></Field>
+                      <Field label="Contact email"><TextInput required type="email" name="email" autoComplete="email" defaultValue={profile.email} /></Field>
+                      <Field label="Phone number"><TextInput type="tel" name="phone" autoComplete="tel" defaultValue={profile.phone} placeholder="+91 98765 43210" /></Field>
+                      <Field label="WhatsApp number"><TextInput type="tel" name="whatsapp" defaultValue={profile.whatsapp} placeholder="+91 98765 43210" /></Field>
+                    </div>
+                    <div className="mt-6 flex flex-wrap items-center gap-4"><button type="submit" className="rounded-xl bg-[#1d493d] px-5 py-3 text-sm font-semibold text-white hover:bg-[#28604f]">Save profile</button>{savedMessage && <p role="status" className="text-sm font-medium text-[#39725a]">{savedMessage}</p>}</div>
+                  </form>
+                  <SessionTokens />
+                </>
               )}
           </>
           {savedMessage && tab !== 'profile' && <p role="status" className="mt-4 text-sm font-medium text-[#39725a]">{savedMessage}</p>}

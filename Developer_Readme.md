@@ -1,7 +1,12 @@
 # Deploy your POST function:
 ```
     npx supabase functions deploy search-available-routes --use-api
+    npx supabase functions deploy operator-vehicles --use-api
+    supabase functions deploy
+    supabase functions list
 ```
+
+supabase functions delete create-booking
 
 # Push seed data to Supabase Cloud
 ```
@@ -43,62 +48,3 @@ The `search-available-routes` Edge Function validates the request and makes one 
 For debugging, inspect candidate stops with `select * from public.search_route_stop_pairs where lower(trip_origin) like '%darjeeling%' limit 20;`. Then call `search_available_routes` with the same `from`, `to`, date, seat count, and timezone as the Edge Function request. The CTE comments describe which filter to inspect if a candidate disappears.
 
 Apply database migrations before deploying the Edge Function. Use `supabase migration up --local` for a running local database or `supabase db push` for a linked database; the booking RPC migration reloads PostgREST's schema cache so the function is immediately discoverable. `migration up` applies pending migrations without resetting local data.
-
-# Get one vehicle's seat layout
-
-The `get-vehicle-seats` Edge Function returns the configured seat rows and booking status for one segment of the selected trip. Status is per segment because a seat can be reused after a passenger exits.
-
-```sh
-curl --get 'http://127.0.0.1:54321/functions/v1/get-vehicle-seats' \
-  --data-urlencode 'vehicle_id=40000000-0000-4000-8000-000000000001' \
-  --data-urlencode 'trip_id=50000000-0000-4000-8000-000000000001' \
-  --data-urlencode "travel_date=$(TZ=Asia/Kolkata date -d '+2 days' +%F)" \
-  --data-urlencode 'from_stop_order=1' \
-  --data-urlencode 'to_stop_order=2'
-```
-
-The response contains the physical `seat_rows` and a consolidated `seats` array. Each seat includes `booked` and `total_price`; price is the directly configured fare for the exact stop pair, not a sum of adjacent-leg fares. It is `null` if no fare is configured. The reset seed reserves seat `2A` from stop 2 to stop 4, so it remains available for stop 1→2 and is booked for stop 1→4.
-
-# Booking flow APIs
-
-`create-booking` accepts guest requests without a user JWT; it still needs the project's publishable key as `apikey`. Apply database migrations before using the endpoints.
-
-## Submit a booking
-
-Post the chosen trip occurrence, pickup and drop-off stop IDs, seat codes from `get-vehicle-seats`, and the lead customer's details to `create-booking`:
-
-```sh
-curl --location --request POST 'http://127.0.0.1:54321/functions/v1/create-booking' \
-  --header 'Content-Type: application/json' \
-  --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-  --data '{
-    "trip_id": "50000000-0000-4000-8000-000000000001",
-    "pickup_stop_id": "60000000-0000-4000-8000-000000000001",
-    "dropoff_stop_id": "60000000-0000-4000-8000-000000000003",
-    "travel_date": "2026-12-06",
-    "seat_codes": ["1A", "1B"],
-    "customer_name": "Sample Customer",
-    "customer_phone": "+911234567890",
-    "customer_email": "sample@example.com"
-  }'
-```
-
-A successful guest response includes `booking_id`, `status`, `payment_status`, and `total_amount`. Guest bookings start as `pending` and hold the selected seats for 10 minutes. The database rechecks seat availability and fare configuration in one transaction, so a seat taken after it was displayed cannot be booked twice. Invalid input returns `400`, a seat/route conflict returns `409`, and unexpected failures return `500`.
-
-## Submit UPI transaction ID
-
-After booking creation, submit the returned `booking_id` and the UPI transaction ID to `submit-booking-payment`. This endpoint does not require a user JWT:
-
-```sh
-curl --location --request POST 'http://127.0.0.1:54321/functions/v1/submit-booking-payment' \
-  --header 'Content-Type: application/json' \
-  --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
-  --data '{
-    "booking_id": "70000000-0000-4000-8000-000000000001",
-    "upi_transaction_id": "123456789012"
-  }'
-```
-
-On successful submission, the booking becomes `confirmed` and the response reports `payment_status: "submitted"`. The UPI transaction ID must be unique. The database accepts the customer's reference; without a payment gateway it cannot verify that funds arrived, so `submitted` must not be treated as `verified`. Expired holds and duplicate transaction IDs are rejected.
-
-Customer name, phone, and email are stored once in `customers`; a booking references that customer. The booking function reuses a record when the normalized phone or email matches, and rejects contact details that match two different customer records.

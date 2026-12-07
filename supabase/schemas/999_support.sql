@@ -184,6 +184,9 @@ create policy booking_seats_select on booking_seats for select to authenticated
 create policy audit_select on audit_log for select to authenticated
   using (has_platform_perm('bookings.view_all'));
 
+-- The create-booking Edge Function reads the created booking after the RPC returns.
+grant select, update on public.bookings to service_role;
+
 
 
 create function public.trip_pickup_points(p_trip uuid)

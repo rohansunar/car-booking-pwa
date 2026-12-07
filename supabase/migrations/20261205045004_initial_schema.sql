@@ -374,6 +374,19 @@ comment on view public.search_route_stop_pairs is
 revoke all on public.search_route_stop_pairs from public, anon, authenticated;
 grant select on public.search_route_stop_pairs to service_role;
 
+-- The route search RPC and its security-invoker view read these tables as service_role.
+grant select on
+  public.trips,
+  public.operators,
+  public.vehicles,
+  public.trip_stops,
+  public.locations,
+  public.trip_segments,
+  public.vehicle_layouts,
+  public.booking_seats,
+  public.trip_seat_fares
+to service_role;
+
 
 -- search_route_available_seats.sql
 -- Count usable seats that are not reserved across any segment in the requested stop range.
@@ -710,6 +723,9 @@ create policy booking_seats_select on booking_seats for select to authenticated
 
 create policy audit_select on audit_log for select to authenticated
   using (has_platform_perm('bookings.view_all'));
+
+-- The create-booking Edge Function reads the created booking after the RPC returns.
+grant select, update on public.bookings to service_role;
 
 
 
