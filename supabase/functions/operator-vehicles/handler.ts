@@ -1,16 +1,14 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
-import type { OperatorVehicleStore, VehicleInput } from "./types.ts";
+import { validationDetails, vehicleFieldsSchema } from "./validation.ts";
+import type { OperatorVehicleStore } from "./types.ts";
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: corsHeaders });
 }
 
-export function parseVehicleFields(value: Record<string, unknown>): Pick<VehicleInput, "plate_no" | "seat_count"> | null {
-  const plate = typeof value.plate_no === "string" ? value.plate_no.trim().toUpperCase() : "";
-  const seats = value.seat_count;
-  if (!plate || plate.length > 20 || !Number.isInteger(seats) || (seats as number) < 1 || (seats as number) > 100) return null;
-  return { plate_no: plate, seat_count: seats as number };
+function invalidVehicleFields(issues: Array<{ path: PropertyKey[]; message: string }>): Response {
+  return json({ error: "Invalid vehicle details.", details: validationDetails(issues) }, 400);
 }
 
 function databaseError(error: unknown): Response {
@@ -38,9 +36,9 @@ export async function handleOperatorVehicles(request: Request, store: OperatorVe
       if (!operatorId) return json({ error: "No active operator is linked to this account." }, 403);
       if (!(await store.authorize(userId, operatorId))) return json({ error: "You are not authorized to manage vehicles for this operator." }, 403);
       if (request.method === "GET") return json({ vehicles: await store.list(operatorId) });
-      const fields = parseVehicleFields(body!);
-      if (!fields) return json({ error: "Provide a plate_no (up to 20 characters) and a valid seat_count." }, 400);
-      const vehicle = await store.create({ operator_id: operatorId, ...fields });
+      const parsed = vehicleFieldsSchema.safeParse(body);
+      if (!parsed.success) return invalidVehicleFields(parsed.error.issues);
+      const vehicle = await store.create({ operator_id: operatorId, ...parsed.data });
       return json({ vehicle }, 201);
     } catch (error) { return databaseError(error); }
   }
@@ -50,8 +48,9 @@ export async function handleOperatorVehicles(request: Request, store: OperatorVe
     if (!isUuid(vehicleId)) return json({ error: "Provide a valid vehicle_id." }, 400);
     const body = request.method === "PATCH" ? await readBody(request) : null;
     if (request.method === "PATCH" && !body) return json({ error: "Request body must be valid JSON." }, 400);
-    const fields = request.method === "PATCH" && body ? parseVehicleFields(body) : null;
-    if (request.method === "PATCH" && !fields) return json({ error: "Provide a plate_no (up to 20 characters) and a valid seat_count." }, 400);
+    const parsed = request.method === "PATCH" ? vehicleFieldsSchema.safeParse(body) : null;
+    if (parsed && !parsed.success) return invalidVehicleFields(parsed.error.issues);
+    const fields = parsed?.success ? parsed.data : null;
     try {
       const userId = await store.getUserId(token);
       if (!userId) return json({ error: "A valid bearer token is required." }, 401);

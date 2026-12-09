@@ -1,13 +1,5 @@
-import { isUuid } from "../_shared/request.ts";
-import type { BookingPaymentWriter, PaymentSubmission } from "./types.ts";
-
-function parseSubmission(body: unknown): PaymentSubmission | null {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const input = body as Record<string, unknown>;
-  const transactionId = typeof input.upi_transaction_id === "string" ? input.upi_transaction_id.trim() : "";
-  if (!isUuid(input.booking_id) || !/^[A-Za-z0-9/-]{6,64}$/.test(transactionId)) return null;
-  return { booking_id: input.booking_id, upi_transaction_id: transactionId };
-}
+import { paymentSubmissionSchema, validationDetails } from "./validation.ts";
+import type { BookingPaymentWriter } from "./types.ts";
 
 export async function handleSubmitBookingPayment(
   request: Request,
@@ -17,18 +9,22 @@ export async function handleSubmitBookingPayment(
     return Response.json({ error: "Use POST to submit a booking payment reference." }, { status: 405 });
   }
 
-  let input: PaymentSubmission | null;
+  let body: unknown;
   try {
-    input = parseSubmission(await request.json());
+    body = await request.json();
   } catch {
     return Response.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
-  if (!input) {
-    return Response.json({ error: "Provide a valid booking_id and UPI transaction ID." }, { status: 400 });
+  const parsed = paymentSubmissionSchema.safeParse(body);
+  if (!parsed.success) {
+    return Response.json({
+      error: "Invalid payment submission details.",
+      details: validationDetails(parsed.error.issues),
+    }, { status: 400 });
   }
 
   try {
-    const booking = await writer.submit(input);
+    const booking = await writer.submit(parsed.data);
     return Response.json({
       booking_id: booking.id,
       booking_status: booking.status,
