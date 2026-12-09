@@ -22,6 +22,6 @@ export interface OperatorTripStore {
   authorize(userId: string, operatorId: string): Promise<boolean>;
   list(vehicleId: string): Promise<unknown[]>;
   create(input: CreateTripInput): Promise<unknown>;
-  update(tripId: string, input: TripFields): Promise<unknown | null>;
+  update(tripId: string, input: Partial<TripFields>): Promise<unknown | null>;
   remove(tripId: string): Promise<boolean>;
 }

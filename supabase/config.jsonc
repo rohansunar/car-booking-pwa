@@ -335,6 +335,13 @@
     //   "inactivity_timeout": "8h"
     // },
 
+    "hook": {
+      "custom_access_token": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/public/custom_access_token_hook"
+      }
+    },
+
     // This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
     // "hook": {
     //   "before_user_created": {
@@ -540,6 +547,30 @@
       "verify_jwt": true,
       "import_map": "./functions/operator-vehicles/deno.json",
       "entrypoint": "./functions/operator-vehicles/index.ts"
+    },
+    "operator-trips": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-trips/deno.json",
+      "entrypoint": "./functions/operator-trips/index.ts"
+    },
+    "operator-trip-stops": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-trip-stops/deno.json",
+      "entrypoint": "./functions/operator-trip-stops/index.ts"
+    },
+    "operator-trip-fares": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-trip-fares/deno.json",
+      "entrypoint": "./functions/operator-trip-fares/index.ts"
+    },
+    "operator-vehicle-bookings": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-vehicle-bookings/deno.json",
+      "entrypoint": "./functions/operator-vehicle-bookings/index.ts"
     }
   }
 }

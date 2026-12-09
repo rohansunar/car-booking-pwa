@@ -3,7 +3,7 @@ import { z } from "zod";
 const nullableTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?){0,1}$/).nullable();
 const nullableDate = z.string().date().nullable();
 
-export const tripFieldsSchema = z.object({
+const tripFieldSchema = z.object({
   origin: z.string().trim().min(1).max(150),
   destination: z.string().trim().min(1).max(150),
   departs_at: z.string().datetime({ offset: true }).nullable(),
@@ -17,7 +17,9 @@ export const tripFieldsSchema = z.object({
   time_zone: z.string().trim().min(1).max(100),
   status: z.enum(["draft", "scheduled", "completed", "cancelled"]),
   driver_user_id: z.string().uuid().nullable(),
-}).superRefine((trip, ctx) => {
+});
+
+export const tripFieldsSchema = tripFieldSchema.superRefine((trip, ctx) => {
   const oneTime = trip.operating_days === null
     && trip.departs_at !== null && trip.arrives_at !== null
     && trip.departure_time === null && trip.arrival_time === null;
@@ -80,6 +82,12 @@ export const tripFieldsSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["service_end_date"], message: "Must be on or after service_start_date." });
   }
 });
+
+// PATCH accepts any non-empty subset; database constraints validate the merged trip.
+export const tripPatchSchema = tripFieldSchema.partial().refine(
+  (fields) => Object.keys(fields).length > 0,
+  "Provide at least one trip field to update.",
+);
 
 export function validationDetails(issues: Array<{ path: PropertyKey[]; message: string }>) {
   return issues.map(({ path, message }) => ({ field: path.join("."), message }));

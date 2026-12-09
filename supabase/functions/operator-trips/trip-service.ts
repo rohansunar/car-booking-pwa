@@ -44,7 +44,7 @@ export class OperatorTripService implements OperatorTripStore {
     return data;
   }
 
-  async update(tripId: string, input: TripFields): Promise<unknown | null> {
+  async update(tripId: string, input: Partial<TripFields>): Promise<unknown | null> {
     const { data, error } = await this.db.from("trips").update(input).eq("id", tripId).select(TRIP_COLUMNS).maybeSingle();
     if (error) throw error;
     return data;

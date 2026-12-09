@@ -1,6 +1,6 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
-import { tripFieldsSchema, validationDetails } from "./validation.ts";
+import { tripFieldsSchema, tripPatchSchema, validationDetails } from "./validation.ts";
 import type { CreateTripInput, OperatorTripStore, TripFields } from "./types.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -30,10 +30,12 @@ export async function handleOperatorTrips(request: Request, store: OperatorTripS
   if ((request.method === "GET" || request.method === "POST") && !isUuid(vehicleId)) return json({ error: "Provide a valid vehicle_id." }, 400);
   if ((request.method === "PATCH" || request.method === "DELETE") && !isUuid(tripId)) return json({ error: "Provide a valid trip_id." }, 400);
   let tripFields: TripFields | null = null;
+  let tripPatch: Partial<TripFields> | null = null;
   if (request.method === "POST" || request.method === "PATCH") {
-    const parsed = tripFieldsSchema.safeParse(body);
+    const parsed = request.method === "PATCH" ? tripPatchSchema.safeParse(body) : tripFieldsSchema.safeParse(body);
     if (!parsed.success) return json({ error: "Invalid trip details.", details: validationDetails(parsed.error.issues) }, 400);
-    tripFields = parsed.data;
+    if (request.method === "PATCH") tripPatch = parsed.data;
+    else tripFields = parsed.data;
   }
 
   try {
@@ -46,7 +48,7 @@ export async function handleOperatorTrips(request: Request, store: OperatorTripS
     if (request.method === "GET") return json({ trips: await store.list(vehicleId as string) });
     if (request.method === "POST") return json({ trip: await store.create({ ...tripFields!, vehicle_id: vehicleId as string, operator_id: operatorId }) }, 201);
     if (request.method === "PATCH") {
-      const trip = await store.update(tripId!, tripFields!);
+      const trip = await store.update(tripId!, tripPatch!);
       return trip ? json({ trip }) : json({ error: "Trip not found." }, 404);
     }
     return await store.remove(tripId!) ? json({ deleted: true }) : json({ error: "Trip not found." }, 404);
