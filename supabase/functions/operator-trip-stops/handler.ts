@@ -46,6 +46,9 @@ export async function handleOperatorTripStops(request: Request, store: OperatorT
     const trip = await store.getTrip(tripId, vehicleId);
     if (!trip) return json({ error: "Trip not found for this vehicle." }, 404);
     if (!(await store.authorize(userId, trip.operator_id))) return json({ error: "You are not authorized to manage trip stops for this operator." }, 403);
+    if (request.method === "POST" && fields && await store.locationAlreadyOnTrip(tripId, fields.location_id)) {
+      return json({ error: "This location is already a stop on this trip." }, 409);
+    }
 
     if (fields) {
       const issues = tripStopScheduleIssues(fields, trip.operating_days !== null);

@@ -11,6 +11,7 @@ export type TripStopTrip = { operator_id: string; operating_days: number[] | nul
 export interface OperatorTripStopStore {
   getUserId(token: string): Promise<string | null>;
   getTrip(tripId: string, vehicleId: string): Promise<TripStopTrip | null>;
+  locationAlreadyOnTrip(tripId: string, locationId: string): Promise<boolean>;
   authorize(userId: string, operatorId: string): Promise<boolean>;
   list(tripId: string): Promise<unknown[]>;
   create(tripId: string, fields: TripStopFields): Promise<unknown>;

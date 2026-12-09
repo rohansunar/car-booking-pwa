@@ -17,6 +17,13 @@ export class OperatorTripStopService implements OperatorTripStopStore {
     return data;
   }
 
+  async locationAlreadyOnTrip(tripId: string, locationId: string): Promise<boolean> {
+    const { data, error } = await this.db.from("trip_stops").select("id")
+      .eq("trip_id", tripId).eq("location_id", locationId).limit(1);
+    if (error) throw error;
+    return Boolean(data?.length);
+  }
+
   async authorize(userId: string, operatorId: string): Promise<boolean> {
     const { data: member, error: memberError } = await this.db.from("operator_members")
       .select("role_id").eq("user_id", userId).eq("operator_id", operatorId).eq("status", "active").maybeSingle();
