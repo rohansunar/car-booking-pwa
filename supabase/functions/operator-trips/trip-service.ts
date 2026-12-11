@@ -1,6 +1,6 @@
 import type { CreateTripInput, OperatorTripStore, TripFields } from "./types.ts";
 
-const TRIP_COLUMNS = "id,operator_id,vehicle_id,driver_user_id,origin,destination,departs_at,arrives_at,departure_time,arrival_time,operating_days,service_start_date,service_end_date,time_zone,status";
+const TRIP_COLUMNS = "id,operator_id,vehicle_id,driver_user_id,departs_at,arrives_at,operating_days,time_zone,status";
 
 export class OperatorTripService implements OperatorTripStore {
   constructor(private readonly db: any) {}
@@ -33,7 +33,7 @@ export class OperatorTripService implements OperatorTripStore {
   }
 
   async list(vehicleId: string): Promise<unknown[]> {
-    const { data, error } = await this.db.from("trips").select(TRIP_COLUMNS).eq("vehicle_id", vehicleId).order("departs_at", { nullsFirst: false }).order("departure_time");
+    const { data, error } = await this.db.from("trips").select(TRIP_COLUMNS).eq("vehicle_id", vehicleId).order("departs_at", { nullsFirst: false }).order("id");
     if (error) throw error;
     return data ?? [];
   }

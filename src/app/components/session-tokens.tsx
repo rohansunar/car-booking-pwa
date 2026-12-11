@@ -28,8 +28,6 @@ export default function SessionTokens() {
       accessToken: data.session.access_token,
       refreshToken: data.session.refresh_token,
     }
-    console.log('Access Token:', nextTokens.accessToken)
-    console.log('Refresh Token:', nextTokens.refreshToken)
     setTokens(nextTokens)
   }
 

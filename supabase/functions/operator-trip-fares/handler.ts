@@ -1,5 +1,6 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
+import { buildFareGrid, hasEveryStop } from "./fare-grid.ts";
 import type { OperatorTripFareStore, TripFareFields } from "./types.ts";
 import { createFareSchema, updateFareSchema, validationDetails } from "./validation.ts";
 
@@ -61,15 +62,13 @@ export async function handleOperatorTripFares(request: Request, store: OperatorT
       if (!trip.stop_orders.includes(fare.from_stop_order) || !trip.stop_orders.includes(fare.to_stop_order)) {
         return json({ error: "from_stop_order and to_stop_order must identify stops on this trip." }, 400);
       }
-      // Booking requires every segment between the selected stops to exist.
-      const segmentCount = trip.segment_numbers.filter((segment) => segment >= fare.from_stop_order && segment < fare.to_stop_order).length;
-      if (segmentCount !== fare.to_stop_order - fare.from_stop_order) {
-        return json({ error: "This stop pair is missing one or more trip segments." }, 400);
+      if (!hasEveryStop(trip.stop_orders, fare.from_stop_order, fare.to_stop_order)) {
+        return json({ error: "This stop pair is missing one or more trip stops." }, 400);
       }
       if (!trip.seat_codes.includes(fare.seat_code)) return json({ error: "seat_code is not a passenger seat in this vehicle's layout." }, 400);
     }
 
-    if (request.method === "GET") return json({ fares: await store.list(tripId) });
+    if (request.method === "GET") return json({ fares: buildFareGrid(trip, await store.list(tripId)) });
     if (request.method === "POST") return json({ fare: await store.create(tripId, fare!) }, 201);
     if (request.method === "PATCH") {
       const updated = await store.update(tripId, fareKey!, updatedPrice!);

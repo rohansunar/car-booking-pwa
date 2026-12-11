@@ -1,13 +1,9 @@
 export type RecurringSchedule = {
   operating_days: number[] | null;
-  service_start_date: string | null;
-  service_end_date: string | null;
   time_zone: string;
 };
 
 export function isOperatingOnDate(schedule: RecurringSchedule, date: string): boolean {
-  if (schedule.service_start_date && date < schedule.service_start_date) return false;
-  if (schedule.service_end_date && date > schedule.service_end_date) return false;
   if (schedule.operating_days === null) return true;
   const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7 + 1;
   return schedule.operating_days.includes(weekday);

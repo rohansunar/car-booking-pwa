@@ -24,20 +24,16 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     const [
       { data: layout, error: layoutError },
       { data: stops, error: stopsError },
-      { data: segments, error: segmentsError },
     ] = await Promise.all([
       this.db.from("vehicle_layouts").select("seat_rows").eq("seat_count", vehicle.seat_count).maybeSingle(),
       this.db.from("trip_stops").select("stop_order").eq("trip_id", tripId).order("stop_order"),
-      this.db.from("trip_segments").select("segment_no").eq("trip_id", tripId),
     ]);
     if (layoutError) throw layoutError;
     if (stopsError) throw stopsError;
-    if (segmentsError) throw segmentsError;
     return {
       operator_id: trip.operator_id,
       seat_codes: passengerSeatCodes(layout?.seat_rows),
       stop_orders: (stops ?? []).map((stop: { stop_order: number }) => stop.stop_order),
-      segment_numbers: (segments ?? []).map((segment: { segment_no: number }) => segment.segment_no),
     };
   }
 
@@ -50,11 +46,17 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     return !error && Boolean(data);
   }
 
-  async list(tripId: string): Promise<unknown[]> {
-    const { data, error } = await this.db.from("trip_seat_fares").select(FARE_COLUMNS)
-      .eq("trip_id", tripId).order("from_stop_order").order("to_stop_order").order("seat_code");
-    if (error) throw error;
-    return data ?? [];
+  async list(tripId: string): Promise<TripFareFields[]> {
+    // The API caps rows per request, and a truncated read would report set fares as unset.
+    const fares: TripFareFields[] = [];
+    while (true) {
+      const { data, error } = await this.db.from("trip_seat_fares").select(FARE_COLUMNS)
+        .eq("trip_id", tripId).order("from_stop_order").order("to_stop_order").order("seat_code")
+        .range(fares.length, fares.length + 999);
+      if (error) throw error;
+      if (!data?.length) return fares;
+      fares.push(...data);
+    }
   }
 
   async create(tripId: string, fields: TripFareFields): Promise<unknown> {

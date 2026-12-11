@@ -1,16 +1,110 @@
 -- Functions, indexes, constraints, policies, views, and RPCs.
 
-create or replace function public.handle_new_user() returns trigger
-language plpgsql security definer set search_path = public as $$
+create or replace function public.ensure_user_operator(p_user_id uuid, p_metadata jsonb, p_email text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  owner_role_id uuid;
+  v_operator_id uuid;
+  operator_name text;
 begin
-  insert into profiles (id, full_name, avatar_url, phone)
-  values (new.id, new.raw_user_meta_data->>'full_name',
-          new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'phone');
-  insert into customers (id, name, phone, email)
-  values (new.id, coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), new.email, 'Customer'),
-          new.raw_user_meta_data->>'phone', new.email);
+  insert into public.profiles (id, full_name, avatar_url, phone)
+  values (p_user_id, p_metadata->>'full_name', p_metadata->>'avatar_url', p_metadata->>'phone')
+  on conflict (id) do nothing;
+
+  select id into owner_role_id
+  from public.roles
+  where scope = 'operator' and operator_id is null
+    and name = 'Owner' and is_system = true;
+
+  if owner_role_id is null then
+    raise exception 'System operator Owner role is missing; seed the role tables before creating auth users.';
+  end if;
+
+  select o.id into v_operator_id from public.operators as o where o.owner_id = p_user_id
+  order by o.created_at, o.id limit 1;
+
+  if v_operator_id is null then
+    operator_name := coalesce(nullif(p_metadata->>'operator_name', ''),
+      nullif(p_metadata->>'full_name', '') || '''s Operator', 'New Operator');
+    insert into public.operators (name, owner_id)
+    values (operator_name, p_user_id) returning id into v_operator_id;
+  end if;
+
+  insert into public.operator_members (operator_id, user_id, role_id, status)
+  values (v_operator_id, p_user_id, owner_role_id, 'active')
+  on conflict (operator_id, user_id) do update
+    set role_id = excluded.role_id, status = 'active';
+end $$;
+
+revoke all on function public.ensure_user_operator(uuid, jsonb, text) from public, anon, authenticated;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.ensure_user_operator(new.id, new.raw_user_meta_data, new.email);
   return new;
 end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+create or replace function public.provision_current_user_operator()
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  current_user_id uuid := auth.uid();
+  current_user_metadata jsonb;
+  current_user_email text;
+begin
+  if current_user_id is null then
+    raise exception 'Authentication is required.' using errcode = '28000';
+  end if;
+  select raw_user_meta_data, email into current_user_metadata, current_user_email
+  from auth.users where id = current_user_id;
+  if not found then
+    raise exception 'Authenticated user was not found.' using errcode = '28000';
+  end if;
+  perform public.ensure_user_operator(current_user_id, current_user_metadata, current_user_email);
+end $$;
+
+revoke all on function public.provision_current_user_operator() from public, anon;
+grant execute on function public.provision_current_user_operator() to authenticated;
+
+-- Add an application role claim without changing Supabase's Postgres `role`
+-- claim, which must remain `authenticated` for signed-in users.
+create or replace function public.custom_access_token_hook(event jsonb)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  claims jsonb := event -> 'claims';
+  active_operator_ids jsonb;
+begin
+  select coalesce(jsonb_agg(membership.operator_id::text), '[]'::jsonb)
+  into active_operator_ids
+  from public.operator_members as membership
+  join public.roles as role_row on role_row.id = membership.role_id
+  where membership.user_id = (event ->> 'user_id')::uuid
+    and membership.status = 'active'
+    and role_row.scope = 'operator';
+
+  if jsonb_array_length(active_operator_ids) > 0 then
+    claims := jsonb_set(coalesce(claims, '{}'::jsonb), '{user_role}', '"operator"'::jsonb, true);
+    claims := jsonb_set(claims, '{operator_ids}', active_operator_ids, true);
+  else
+    claims := (coalesce(claims, '{}'::jsonb) - 'user_role') - 'operator_ids';
+  end if;
+
+  return jsonb_build_object('claims', claims);
+end;
+$$;
+
+revoke all on function public.custom_access_token_hook(jsonb) from public, anon, authenticated;
+grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
+
 
 create index customers_email_lower_idx on public.customers (lower(email));
 create index customers_phone_normalized_idx on public.customers
@@ -82,7 +176,6 @@ alter table role_permissions  enable row level security;
 alter table platform_members  enable row level security;
 alter table operators         enable row level security;
 alter table operator_members  enable row level security;
-alter table invitations       enable row level security;
 alter table drivers           enable row level security;
 alter table agents            enable row level security;
 alter table agent_grants      enable row level security;
@@ -90,7 +183,6 @@ alter table vehicles          enable row level security;
 alter table trips             enable row level security;
 alter table locations          enable row level security;
 alter table trip_stops        enable row level security;
-alter table trip_segments     enable row level security;
 alter table trip_seat_fares   enable row level security;
 alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
@@ -121,8 +213,6 @@ grant  update (name) on public.operators to authenticated;
 
 create policy op_members_select on operator_members for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'staff.view'));
-create policy invitations_select on invitations for select to authenticated
-  using (has_operator_perm(operator_id, 'staff.manage'));
 
 create policy drivers_select on drivers for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'drivers.manage'));
@@ -160,12 +250,6 @@ create policy trip_stops_select on trip_stops for select to authenticated
 create policy trip_stops_write on trip_stops for all to authenticated
   using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
   with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
-create policy trip_segments_select on trip_segments for select to authenticated
-  using (exists (select 1 from trips t where t.id = trip_id and
-    (t.status = 'scheduled' or is_operator_member(t.operator_id))));
-create policy trip_segments_write on trip_segments for all to authenticated
-  using (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')))
-  with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 create policy trip_seat_fares_select on trip_seat_fares for select to authenticated
   using (exists (select 1 from trips t where t.id = trip_id and
     (t.status = 'scheduled' or is_operator_member(t.operator_id))));
@@ -189,6 +273,112 @@ grant select, update on public.bookings to service_role;
 
 
 
+-- booking_seats.segment_no is the stop_order where a leg starts, so a stop with
+-- reservations on the leg before or after it must not be removed or renumbered.
+create function public.protect_booked_trip_stop() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- Same row lock as the booking functions, so a concurrent booking is not missed.
+  perform 1 from trips where id = old.trip_id for update;
+  if exists (select 1 from booking_seats
+             where trip_id = old.trip_id
+               and segment_no in (old.stop_order - 1, old.stop_order)) then
+    raise exception 'trip stop is used by bookings' using errcode = '23503';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end $$;
+
+revoke all on function public.protect_booked_trip_stop() from public, anon, authenticated;
+
+create trigger trip_stops_protect_delete before delete on public.trip_stops
+  for each row execute function public.protect_booked_trip_stop();
+create trigger trip_stops_protect_renumber before update of trip_id, stop_order on public.trip_stops
+  for each row
+  when (old.trip_id is distinct from new.trip_id or old.stop_order is distinct from new.stop_order)
+  execute function public.protect_booked_trip_stop();
+
+-- A vehicle cannot have two active trips departing at the same time on a shared day.
+-- A recurring trip departs at its first stop's time, so trips without stops yet
+-- also count as duplicates of each other.
+create or replace function public.trip_departure_time(p_trip uuid) returns time
+language sql stable set search_path = public as $$
+  select coalesce(departs_time, arrives_time) from trip_stops
+  where trip_id = p_trip order by stop_order limit 1;
+$$;
+
+create or replace function public.assert_trip_not_duplicate(p_new public.trips) returns void
+language plpgsql set search_path = public as $$
+declare
+  v_time time := trip_departure_time(p_new.id);
+begin
+  -- Serialize writes per vehicle so concurrent requests cannot both pass the check.
+  perform 1 from vehicles where id = p_new.vehicle_id for no key update;
+
+  if exists (
+    select 1 from trips t
+    where t.vehicle_id = p_new.vehicle_id and t.id <> p_new.id and t.status in ('draft', 'scheduled')
+      and case
+        when p_new.operating_days is null and t.operating_days is null
+          then t.departs_at = p_new.departs_at
+        when p_new.operating_days is not null and t.operating_days is not null
+          then t.time_zone = p_new.time_zone and t.operating_days && p_new.operating_days
+            and trip_departure_time(t.id) is not distinct from v_time
+        when p_new.operating_days is null
+          then (p_new.departs_at at time zone t.time_zone)::time = trip_departure_time(t.id)
+            and extract(isodow from p_new.departs_at at time zone t.time_zone)::smallint = any(t.operating_days)
+        else (t.departs_at at time zone p_new.time_zone)::time = v_time
+          and extract(isodow from t.departs_at at time zone p_new.time_zone)::smallint = any(p_new.operating_days)
+      end
+  ) then
+    raise exception 'duplicate trip for this vehicle' using errcode = '23505';
+  end if;
+end $$;
+
+create or replace function public.prevent_duplicate_trip() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status not in ('draft', 'scheduled') then return new; end if;
+  -- Leave edits that keep the schedule alone.
+  if tg_op = 'UPDATE' and old.status in ('draft', 'scheduled')
+     and (old.vehicle_id, old.departs_at, old.operating_days, old.time_zone)
+       is not distinct from (new.vehicle_id, new.departs_at, new.operating_days, new.time_zone) then
+    return new;
+  end if;
+  perform assert_trip_not_duplicate(new);
+  return new;
+end $$;
+
+-- Adding or retiming the first stop sets a recurring trip's departure time.
+create or replace function public.prevent_duplicate_trip_departure() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_trip trips%rowtype;
+begin
+  select * into v_trip from trips where id = new.trip_id;
+  if v_trip.operating_days is not null and v_trip.status in ('draft', 'scheduled')
+     and not exists (select 1 from trip_stops
+                     where trip_id = new.trip_id and stop_order < new.stop_order) then
+    perform assert_trip_not_duplicate(v_trip);
+  end if;
+  return new;
+end $$;
+
+revoke all on function
+  public.trip_departure_time(uuid), public.assert_trip_not_duplicate(public.trips),
+  public.prevent_duplicate_trip(), public.prevent_duplicate_trip_departure()
+from public, anon, authenticated;
+
+drop trigger if exists trips_prevent_duplicate on public.trips;
+create trigger trips_prevent_duplicate
+  before insert or update of vehicle_id, departs_at, operating_days, time_zone, status
+  on public.trips for each row execute function public.prevent_duplicate_trip();
+
+drop trigger if exists trip_stops_prevent_duplicate on public.trip_stops;
+create trigger trip_stops_prevent_duplicate
+  after insert or update of departs_time, arrives_time, stop_order
+  on public.trip_stops for each row execute function public.prevent_duplicate_trip_departure();
+
 create function public.trip_pickup_points(p_trip uuid)
 returns table (stop_id uuid, stop_order int, name text, city text,
                arrives_at timestamptz, departs_at timestamptz)
@@ -200,11 +390,9 @@ language sql stable security definer set search_path = public as $$
   where t.id = p_trip and t.status = 'scheduled'
     and s.stop_order < (select max(last_stop.stop_order)
                         from trip_stops last_stop where last_stop.trip_id = p_trip)
-    and (select count(*) from trip_segments seg
-         where seg.trip_id = p_trip and seg.segment_no >= s.stop_order
-           and seg.segment_no < (select max(last_stop.stop_order)
-                                 from trip_stops last_stop where last_stop.trip_id = p_trip))
-       = (select max(last_stop.stop_order) - s.stop_order
+    and (select count(*) from trip_stops r
+         where r.trip_id = p_trip and r.stop_order >= s.stop_order)
+       = (select max(last_stop.stop_order) - s.stop_order + 1
           from trip_stops last_stop where last_stop.trip_id = p_trip)
   order by s.stop_order;
 $$;
@@ -221,10 +409,10 @@ language sql stable security definer set search_path = public as $$
   join locations l on l.id = drop_stop.location_id
   where t.id = p_trip and t.status = 'scheduled'
     and drop_stop.stop_order > pickup.stop_order
-    and (select count(*) from trip_segments seg
-         where seg.trip_id = p_trip and seg.segment_no >= pickup.stop_order
-           and seg.segment_no < drop_stop.stop_order)
-       = drop_stop.stop_order - pickup.stop_order
+    and (select count(*) from trip_stops r
+         where r.trip_id = p_trip
+           and r.stop_order between pickup.stop_order and drop_stop.stop_order)
+       = drop_stop.stop_order - pickup.stop_order + 1
   order by drop_stop.stop_order;
 $$;
 
@@ -299,7 +487,7 @@ declare
   v_to_order int;
   v_service_date date;
   v_departure_at timestamptz;
-  v_segment_count int;
+  v_stop_count int;
   v_fare_count int;
   v_total numeric(10,2);
   v_channel booking_channel;
@@ -326,15 +514,10 @@ begin
     if not (extract(isodow from v_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    if v_trip.service_start_date is not null and v_service_date < v_trip.service_start_date then
-      raise exception 'trip service has not started';
-    end if;
-    if v_trip.service_end_date is not null and v_service_date > v_trip.service_end_date then
-      raise exception 'trip service has ended';
-    end if;
-    v_departure_at := (v_service_date + v_trip.departure_time) at time zone v_trip.time_zone;
+    select (v_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
-  if v_departure_at <= now() then raise exception 'trip not bookable'; end if;
+  if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops
    where trip_id = p_trip and id = p_from_stop;
@@ -358,10 +541,10 @@ begin
     )
   ) then raise exception 'one or more selected seats are not bookable'; end if;
 
-  select count(*) into v_segment_count from trip_segments
-   where trip_id = p_trip and segment_no >= v_from_order and segment_no < v_to_order;
-  if v_segment_count <> v_to_order - v_from_order then
-    raise exception 'trip route is missing one or more segments';
+  select count(*) into v_stop_count from trip_stops
+   where trip_id = p_trip and stop_order between v_from_order and v_to_order;
+  if v_stop_count <> v_to_order - v_from_order + 1 then
+    raise exception 'trip route is missing one or more stops';
   end if;
 
   select count(*), coalesce(sum(f.price), 0)
@@ -444,7 +627,7 @@ declare
   v_from_order int;
   v_to_order int;
   v_departure_at timestamptz;
-  v_segment_count int;
+  v_stop_count int;
   v_fare_count int;
   v_total numeric(10,2);
   v_customer uuid;
@@ -471,15 +654,10 @@ begin
     if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    if v_trip.service_start_date is not null and p_service_date < v_trip.service_start_date then
-      raise exception 'trip service has not started';
-    end if;
-    if v_trip.service_end_date is not null and p_service_date > v_trip.service_end_date then
-      raise exception 'trip service has ended';
-    end if;
-    v_departure_at := (p_service_date + v_trip.departure_time) at time zone v_trip.time_zone;
+    select (p_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
-  if v_departure_at <= now() then raise exception 'trip not bookable'; end if;
+  if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops where trip_id = p_trip and id = p_from_stop;
   if not found then raise exception 'invalid pickup stop'; end if;
@@ -498,10 +676,10 @@ begin
     )
   ) then raise exception 'one or more selected seats are not bookable'; end if;
 
-  select count(*) into v_segment_count from trip_segments
-  where trip_id = p_trip and segment_no >= v_from_order and segment_no < v_to_order;
-  if v_segment_count <> v_to_order - v_from_order then
-    raise exception 'trip route is missing one or more segments';
+  select count(*) into v_stop_count from trip_stops
+   where trip_id = p_trip and stop_order between v_from_order and v_to_order;
+  if v_stop_count <> v_to_order - v_from_order + 1 then
+    raise exception 'trip route is missing one or more stops';
   end if;
   select count(*), coalesce(sum(price), 0) into v_fare_count, v_total
   from trip_seat_fares

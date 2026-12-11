@@ -48,20 +48,6 @@ export class OperatorTripStopService implements OperatorTripStopStore {
     const { data: stop, error: stopError } = await this.db.from("trip_stops")
       .insert({ ...fields, trip_id: tripId, stop_order: stopOrder }).select(STOP_COLUMNS).single();
     if (stopError) throw stopError;
-
-    if (stopOrder > 1) {
-      // Keep the new final stop connected to the existing route segments.
-      const { error: segmentError } = await this.db.from("trip_segments").upsert({
-        trip_id: tripId,
-        segment_no: stopOrder - 1,
-        from_stop_order: stopOrder - 1,
-        to_stop_order: stopOrder,
-      }, { onConflict: "trip_id,segment_no" });
-      if (segmentError) {
-        await this.db.from("trip_stops").delete().eq("id", stop.id).eq("trip_id", tripId);
-        throw segmentError;
-      }
-    }
     return stop;
   }
 

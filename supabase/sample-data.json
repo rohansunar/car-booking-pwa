@@ -19,12 +19,10 @@
       "vehicles",
       "trips",
       "trip_stops",
-      "trip_segments",
       "trip_seat_fares",
       "agents",
       "agent_grants",
       "drivers",
-      "invitations",
       "bookings",
       "booking_seats",
       "audit_log"
@@ -126,7 +124,7 @@
     {
       "key": "staff.manage",
       "scope": "operator",
-      "description": "Invite / change / remove staff"
+      "description": "Change / remove staff"
     },
     {
       "key": "vehicles.manage",
@@ -348,30 +346,6 @@
       "created_at": "2026-11-30T10:05:00+05:30"
     }
   ],
-  "invitations": [
-    {
-      "id": "90000000-0000-4000-8000-000000000001",
-      "operator_id": "20000000-0000-4000-8000-000000000001",
-      "kind": "staff",
-      "role_id": "30000000-0000-4000-8000-000000000005",
-      "token_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "expires_at": "2026-12-07T10:00:00+05:30",
-      "accepted_by": null,
-      "accepted_at": null,
-      "created_by": "10000000-0000-4000-8000-000000000002"
-    },
-    {
-      "id": "90000000-0000-4000-8000-000000000002",
-      "operator_id": "20000000-0000-4000-8000-000000000001",
-      "kind": "driver",
-      "role_id": null,
-      "token_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "expires_at": "2026-12-07T10:05:00+05:30",
-      "accepted_by": null,
-      "accepted_at": null,
-      "created_by": "10000000-0000-4000-8000-000000000002"
-    }
-  ],
   "drivers": [
     {
       "operator_id": "20000000-0000-4000-8000-000000000001",
@@ -518,13 +492,9 @@
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "vehicle_id": "40000000-0000-4000-8000-000000000001",
       "driver_user_id": "10000000-0000-4000-8000-000000000003",
-      "origin": "Darjeeling",
-      "destination": "Siliguri",
       "departs_at": null,
       "arrives_at": null,
       "status": "scheduled",
-      "departure_time": "06:00:00",
-      "arrival_time": "10:30:00",
       "operating_days": [
         1,
         2,
@@ -534,8 +504,6 @@
         6,
         7
       ],
-      "service_start_date": null,
-      "service_end_date": null,
       "time_zone": "Asia/Kolkata"
     }
   ],
@@ -605,26 +573,6 @@
       "departs_at": null,
       "arrives_time": "10:30:00",
       "departs_time": null
-    }
-  ],
-  "trip_segments": [
-    {
-      "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 1,
-      "from_stop_order": 1,
-      "to_stop_order": 2
-    },
-    {
-      "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 2,
-      "from_stop_order": 2,
-      "to_stop_order": 3
-    },
-    {
-      "trip_id": "50000000-0000-4000-8000-000000000001",
-      "segment_no": 3,
-      "from_stop_order": 3,
-      "to_stop_order": 4
     }
   ],
   "trip_seat_fares": [

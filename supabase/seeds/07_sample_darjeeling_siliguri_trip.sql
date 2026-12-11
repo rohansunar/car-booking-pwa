@@ -80,22 +80,19 @@ begin
     set operator_id = excluded.operator_id, plate_no = excluded.plate_no, seat_count = excluded.seat_count;
 
   insert into public.trips (
-    id, operator_id, vehicle_id, origin, destination, departs_at, arrives_at,
-    departure_time, arrival_time, operating_days, time_zone, status
+    id, operator_id, vehicle_id, departs_at, arrives_at,
+    operating_days, time_zone, status
   )
   values (
     '50000000-0000-4000-8000-000000000001',
     '20000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000001',
-    'Darjeeling', 'Siliguri',
-    null, null, time '06:00', time '10:30', array[1,2,3,4,5,6,7]::smallint[], 'Asia/Kolkata',
+    null, null, array[1,2,3,4,5,6,7]::smallint[], 'Asia/Kolkata',
     'scheduled'
   )
   on conflict (id) do update
     set operator_id = excluded.operator_id, vehicle_id = excluded.vehicle_id,
-        origin = excluded.origin, destination = excluded.destination,
         departs_at = excluded.departs_at, arrives_at = excluded.arrives_at,
-        departure_time = excluded.departure_time, arrival_time = excluded.arrival_time,
         operating_days = excluded.operating_days, time_zone = excluded.time_zone, status = excluded.status;
 
   insert into public.trip_stops (id, trip_id, location_id, stop_order, arrives_at, departs_at, arrives_time, departs_time) values
@@ -107,13 +104,6 @@ begin
     set trip_id = excluded.trip_id, location_id = excluded.location_id,
         stop_order = excluded.stop_order, arrives_at = excluded.arrives_at, departs_at = excluded.departs_at,
         arrives_time = excluded.arrives_time, departs_time = excluded.departs_time;
-
-  insert into public.trip_segments (trip_id, segment_no, from_stop_order, to_stop_order) values
-    ('50000000-0000-4000-8000-000000000001', 1, 1, 2),
-    ('50000000-0000-4000-8000-000000000001', 2, 2, 3),
-    ('50000000-0000-4000-8000-000000000001', 3, 3, 4)
-  on conflict (trip_id, segment_no) do update
-    set from_stop_order = excluded.from_stop_order, to_stop_order = excluded.to_stop_order;
 
   -- Store direct per-seat prices for each pickup/drop-off pair.
   insert into public.trip_seat_fares (trip_id, from_stop_order, to_stop_order, seat_code, price)

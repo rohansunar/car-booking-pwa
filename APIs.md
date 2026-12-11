@@ -51,7 +51,7 @@
 
 ## Operator Vehicles
 
-All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `vehicles.manage` permission. `seat_count` must match a row in `vehicle_layouts`; duplicate plate numbers within an operator are rejected.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `vehicles.manage` permission. `seat_count` must match a row in `vehicle_layouts`; duplicate plate numbers within an operator are rejected.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicles`
 
@@ -94,16 +94,14 @@ Send `plate_no` and `seat_count` in the JSON body. The response is `{ "vehicle":
 
 ## Operator Trips
 
-All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Trip listing and creation are scoped to a vehicle; the operator is resolved from that vehicle. Updates and deletes are scoped to the trip's operator.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Trip listing and creation are scoped to a vehicle; the operator is resolved from that vehicle. Updates and deletes are scoped to the trip's operator.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips`
 
-Trip requests include `origin`, `destination`, `time_zone`, `status`, and `driver_user_id` (use `null` when no driver is assigned). Provide one of these schedule forms:
+Trip requests include `time_zone`. Provide one of these schedule forms:
 
-- One-time trip: `departs_at` and `arrives_at` as timestamps; set `departure_time`, `arrival_time`, and `operating_days` to `null`.
-- Recurring trip: `departure_time`, `arrival_time`, and `operating_days` (ISO weekdays, 1–7); set `departs_at` and `arrives_at` to `null`. `service_start_date` and `service_end_date` are optional dates for recurring trips.
-
-`status` accepts `draft`, `scheduled`, `completed`, or `cancelled`.
+- One-time trip: `departs_at` and `arrives_at` as timestamps; set `operating_days` to `null`.
+- Recurring trip: `operating_days` (ISO weekdays, 1–7); set `departs_at` and `arrives_at` to `null`. Departure and arrival times come from the first and last trip stops.
 
 ### Add a trip to a vehicle
 
@@ -116,42 +114,26 @@ Complete request body for a one-time trip (includes every accepted field):
 ```json
 {
   "vehicle_id": "40000000-0000-4000-8000-000000000001",
-  "origin": "Darjeeling",
-  "destination": "Siliguri",
   "departs_at": "2026-12-08T00:30:00+00:00",
   "arrives_at": "2026-12-08T05:00:00+00:00",
-  "departure_time": null,
-  "arrival_time": null,
   "operating_days": null,
-  "service_start_date": null,
-  "service_end_date": null,
-  "time_zone": "Asia/Kolkata",
-  "status": "scheduled",
-  "driver_user_id": null
+  "time_zone": "Asia/Kolkata"
 }
 ```
 
-Complete request body for a recurring trip (replace `vehicle_id` and `driver_user_id` with IDs from your project):
+Complete request body for a recurring trip (replace `vehicle_id` with an ID from your project):
 
 ```json
 {
   "vehicle_id": "40000000-0000-4000-8000-000000000001",
-  "origin": "Darjeeling",
-  "destination": "Siliguri",
   "departs_at": null,
   "arrives_at": null,
-  "departure_time": "06:00:00",
-  "arrival_time": "10:30:00",
   "operating_days": [1, 3, 5],
-  "service_start_date": "2026-12-08",
-  "service_end_date": "2027-03-31",
-  "time_zone": "Asia/Kolkata",
-  "status": "scheduled",
-  "driver_user_id": "30000000-0000-4000-8000-000000000001"
+  "time_zone": "Asia/Kolkata"
 }
 ```
 
-**Response:** HTTP `201` with the created trip, including `id`, `operator_id`, `vehicle_id`, `driver_user_id`, all schedule fields, `origin`, `destination`, `time_zone`, and `status`.
+**Response:** HTTP `201` with the created trip, including `id`, `operator_id`, `vehicle_id`, `driver_user_id`, all schedule fields, and `time_zone`.
 
 ### List trips for a vehicle
 
@@ -171,22 +153,16 @@ Send one or more editable trip fields in the JSON body; omitted fields remain un
 
 ```json
 {
-  "origin": "Darjeeling",
-  "destination": "Siliguri",
   "departs_at": "2026-12-08T00:30:00+00:00",
   "arrives_at": "2026-12-08T05:00:00+00:00",
-  "departure_time": null,
-  "arrival_time": null,
   "operating_days": null,
-  "service_start_date": null,
-  "service_end_date": null,
-  "time_zone": "Asia/Kolkata",
-  "status": "scheduled",
-  "driver_user_id": null
+  "time_zone": "Asia/Kolkata"
 }
 ```
 
 The response is `{ "trip": { ...updated trip fields } }`.
+
+HTTP `409` is returned if the same vehicle already has a `draft` or `scheduled` trip on a shared day with the same departure time. Recurring trips get that time from their first stop, so a vehicle can have only one trip without stops per day; adding or changing a first stop can also return `409`. Cancelled and completed trips are ignored.
 
 ### Delete a trip
 
@@ -200,7 +176,7 @@ Invalid request bodies return HTTP `400` with a `details` array of `{ "field", "
 
 ## Operator Trip Stops
 
-All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Each request includes the vehicle and trip IDs, and the trip must belong to that vehicle. Stop times must match the trip schedule: recurring trips use `arrives_time`/`departs_time`; one-time trips use `arrives_at`/`departs_at`.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Each request includes the vehicle and trip IDs, and the trip must belong to that vehicle. Stop times must match the trip schedule: recurring trips use `arrives_time`/`departs_time`; one-time trips use `arrives_at`/`departs_at`.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-stops`
 
@@ -246,11 +222,11 @@ Send `location_id`, `arrives_at`, `departs_at`, `arrives_time`, and `departs_tim
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-stops?vehicle_id=<vehicle_uuid>&trip_id=<trip_uuid>&stop_id=<stop_uuid>`
 
-Only the final stop can be deleted, preserving existing stop orders and segments. Delete stops in reverse order. A stop referenced by a booking cannot be deleted (HTTP `409`).
+Only the final stop can be deleted, preserving existing stop orders. Delete stops in reverse order. A stop referenced by a booking cannot be deleted (HTTP `409`).
 
 ## Operator Trip Seat Fares
 
-All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Requests are scoped to a trip belonging to the supplied vehicle. Fares are direct prices for one passenger seat between a pickup and drop-off stop; `seat_code` must exist in that vehicle's layout and `to_stop_order` must be greater than `from_stop_order`.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Requests are scoped to a trip belonging to the supplied vehicle. Fares are direct prices for one passenger seat between a pickup and drop-off stop; `seat_code` must exist in that vehicle's layout and `to_stop_order` must be greater than `from_stop_order`.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-fares`
 
@@ -280,7 +256,22 @@ The sample uses the seeded trip and is illustrative; adding an already configure
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-fares?vehicle_id=<vehicle_uuid>&trip_id=<trip_uuid>`
 
-**Response:** `{ "fares": [] }` (ordered by pickup stop, drop-off stop, and seat code).
+**Response:** one entry for every pickup/drop-off stop pair on the trip, ordered by pickup stop and drop-off stop. Each entry lists every passenger seat in `seats`, ordered by seat code. `price` is `null` when no fare has been set; use `POST` to set it, and `PATCH` once it exists. A trip with fewer than two stops returns `{ "fares": [] }`.
+
+```json
+{
+  "fares": [
+    {
+      "from_stop_order": 1,
+      "to_stop_order": 2,
+      "seats": [
+        { "seat_code": "2A", "price": 600.00 },
+        { "seat_code": "2B", "price": null }
+      ]
+    }
+  ]
+}
+```
 
 ### Update a fare
 
@@ -300,7 +291,7 @@ Use the same query parameters as update.
 
 ## Operator Vehicle Bookings
 
-All requests require `Authorization: Bearer <access_token>` for an active operator member whose role has the `bookings.view` permission. Booking results are limited to the supplied vehicle. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `bookings.view` permission. Booking results are limited to the supplied vehicle. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings`
 
@@ -334,12 +325,8 @@ All requests require `Authorization: Bearer <access_token>` for an active operat
       "trip": {
         "id": "50000000-0000-4000-8000-000000000001",
         "vehicle_id": "40000000-0000-4000-8000-000000000001",
-        "origin": "Darjeeling",
-        "destination": "Siliguri",
         "departs_at": null,
         "arrives_at": null,
-        "departure_time": "06:00:00",
-        "arrival_time": "10:30:00",
         "time_zone": "Asia/Kolkata"
       },
       "customer": { "id": "90000000-0000-4000-8000-000000000001", "name": "Sample Seat Layout Booking", "phone": null, "email": null },

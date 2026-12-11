@@ -32,7 +32,7 @@ export async function handleCreateBooking(request: Request, writer: BookingWrite
     console.error("create-booking failed:", error);
     const message = typeof error === "object" && error !== null && "message" in error
       ? String(error.message) : "";
-    if (/already booked|not bookable|invalid|duplicate seats|not bookable|does not operate|service date|fare is not configured|missing one or more segments/i.test(message)) {
+    if (/already booked|not bookable|invalid|duplicate seats|not bookable|does not operate|service date|fare is not configured|missing one or more stops/i.test(message)) {
       return Response.json({ error: message }, { status: 409 });
     }
     return Response.json({ error: "Unable to create booking." }, { status: 500 });

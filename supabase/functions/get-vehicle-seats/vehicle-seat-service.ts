@@ -6,7 +6,7 @@ import type {
   SeatLayoutRow,
   SeatStatus,
   TripRow,
-  TripSegmentRow,
+  TripStopRow,
   VehicleRow,
   VehicleSeatLayout,
   VehicleSeatLayoutReader,
@@ -21,7 +21,7 @@ async function findVehicle(db: any, vehicleId: string): Promise<VehicleRow | nul
 
 async function findTrip(db: any, vehicleId: string, tripId: string): Promise<TripRow | null> {
   const { data, error } = await db.from("trips")
-    .select("id,vehicle_id,departs_at,operating_days,service_start_date,service_end_date,time_zone")
+    .select("id,vehicle_id,departs_at,operating_days,time_zone")
     .eq("id", tripId).eq("vehicle_id", vehicleId).maybeSingle();
   if (error) throw error;
   return data;
@@ -35,9 +35,9 @@ async function findSeatLayout(db: any, seatCount: number): Promise<SeatLayoutRow
 }
 
 async function loadTripRangeRows(db: any, tripId: string, from: number, to: number, serviceDate: string) {
-  const segmentsQuery = db.from("trip_segments")
-    .select("segment_no,from_stop_order,to_stop_order").eq("trip_id", tripId)
-    .gte("segment_no", from).lt("segment_no", to);
+  const stopsQuery = db.from("trip_stops")
+    .select("stop_order").eq("trip_id", tripId)
+    .gte("stop_order", from).lte("stop_order", to);
   // Active rows reserve the seat on each segment they cover.
   const bookingsQuery = db.from("booking_seats").select("seat_code")
     .eq("trip_id", tripId).eq("service_date", serviceDate)
@@ -45,14 +45,14 @@ async function loadTripRangeRows(db: any, tripId: string, from: number, to: numb
   // Fare lookup uses the exact stop pair, not component-leg totals.
   const faresQuery = db.from("trip_seat_fares").select("seat_code,price")
     .eq("trip_id", tripId).eq("from_stop_order", from).eq("to_stop_order", to);
-  const [segmentsResult, bookingsResult, faresResult] = await Promise.all([
-    segmentsQuery, bookingsQuery, faresQuery,
+  const [stopsResult, bookingsResult, faresResult] = await Promise.all([
+    stopsQuery, bookingsQuery, faresQuery,
   ]);
-  if (segmentsResult.error) throw segmentsResult.error;
+  if (stopsResult.error) throw stopsResult.error;
   if (bookingsResult.error) throw bookingsResult.error;
   if (faresResult.error) throw faresResult.error;
   return {
-    segments: segmentsResult.data as TripSegmentRow[],
+    stops: stopsResult.data as TripStopRow[],
     bookings: bookingsResult.data as BookingSeatRow[],
     fares: faresResult.data as FareRow[],
   };
@@ -74,8 +74,8 @@ export function buildConsolidatedSeatStatuses(
   }));
 }
 
-function isCompleteSegmentRange(segments: TripSegmentRow[], from: number, to: number): boolean {
-  return segments.length === to - from;
+function isCompleteStopRange(stops: TripStopRow[], from: number, to: number): boolean {
+  return stops.length === to - from + 1;
 }
 
 function createVehicleSeatLayout(
@@ -103,8 +103,8 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     } else if (!isOperatingOnDate(trip, serviceDate)) return null;
     const layout = await findSeatLayout(this.db, vehicle.seat_count);
     if (!layout) return null;
-    const { segments, bookings, fares } = await loadTripRangeRows(this.db, tripId, from, to, serviceDate);
-    if (!isCompleteSegmentRange(segments, from, to)) return null;
+    const { stops, bookings, fares } = await loadTripRangeRows(this.db, tripId, from, to, serviceDate);
+    if (!isCompleteStopRange(stops, from, to)) return null;
     return createVehicleSeatLayout(vehicle, tripId, from, to, layout, bookings, fares);
   }
 }

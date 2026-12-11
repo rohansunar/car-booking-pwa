@@ -10,6 +10,10 @@ function json(body: unknown, status = 200): Response {
 function databaseError(error: unknown, method: string): Response {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
   if (code === "23503" && method === "DELETE") return json({ error: "This stop cannot be deleted while it is referenced by bookings." }, 409);
+  const message = typeof error === "object" && error !== null && "message" in error ? String(error.message) : "";
+  if (code === "23505" && message.includes("duplicate trip")) {
+    return json({ error: "This vehicle already has a trip departing at this time on one of these days." }, 409);
+  }
   if (code === "23505") return json({ error: "A stop with this order already exists. Retry the request." }, 409);
   if (code === "23503" || code === "23514" || code === "22007") return json({ error: "Stop details reference an invalid location or schedule." }, 400);
   console.error("operator-trip-stops failed:", error);

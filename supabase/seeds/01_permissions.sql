@@ -7,7 +7,7 @@ insert into permissions (key, scope, description) values
  ('bookings.view_all','platform','View all bookings'),
  ('operator.manage','operator','Edit operator details'),
  ('staff.view','operator','View operator staff'),
- ('staff.manage','operator','Invite / change / remove staff'),
+ ('staff.manage','operator','Change / remove staff'),
  ('vehicles.manage','operator','Manage vehicles'),
  ('trips.manage','operator','Create / edit trips'),
  ('bookings.view','operator','View operator bookings'),

@@ -9,8 +9,9 @@ function json(body: unknown, status = 200): Response {
 
 function databaseError(error: unknown, method: string): Response {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
+  if (code === "23505") return json({ error: "This vehicle already has a trip on one of these days with the same departure, or one still waiting for stops." }, 409);
   if (code === "23503" && method === "DELETE") return json({ error: "This trip cannot be deleted while it is referenced by bookings." }, 409);
-  if (code === "23503" || code === "23514" || code === "22007") return json({ error: "Trip details do not match a valid vehicle, driver, schedule, or date range." }, 400);
+  if (code === "23503" || code === "23514" || code === "22007") return json({ error: "Trip details do not match a valid vehicle or schedule." }, 400);
   console.error("operator-trips failed:", error);
   return json({ error: "Unable to save trip details." }, 500);
 }

@@ -1,6 +1,6 @@
 import type { BookingPage, OperatorVehicleBookingStore } from "./types.ts";
 
-const BOOKING_COLUMNS = "id,trip_id,operator_id,start_stop_id,end_stop_id,service_date,booked_by,customer_id,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,origin,destination,departs_at,arrives_at,departure_time,arrival_time,time_zone)";
+const BOOKING_COLUMNS = "id,trip_id,operator_id,start_stop_id,end_stop_id,service_date,booked_by,customer_id,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,departs_at,arrives_at,time_zone)";
 const BOOKING_SEAT_COLUMNS = "booking_id,seat_code,segment_no,active";
 
 type BookingRow = Record<string, any> & { trip: Record<string, unknown> };
@@ -53,7 +53,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
     const bookingIds = rows.map((row) => row.id);
     const [customersResult, stopsResult, seatsResult] = await Promise.all([
       this.db.from("customers").select("id,name,phone,email").in("id", customerIds),
-      this.db.from("trip_stops").select("id,location_id,stop_order").in("id", stopIds),
+      this.db.from("trip_stops").select("id,location_id,stop_order,arrives_at,departs_at,arrives_time,departs_time").in("id", stopIds),
       this.db.from("booking_seats").select(BOOKING_SEAT_COLUMNS).in("booking_id", bookingIds).order("segment_no"),
     ]);
     if (customersResult.error) throw customersResult.error;
@@ -75,6 +75,10 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       stopsById.set(stop.id, {
         id: stop.id,
         stop_order: stop.stop_order,
+        arrives_at: stop.arrives_at,
+        departs_at: stop.departs_at,
+        arrives_time: stop.arrives_time,
+        departs_time: stop.departs_time,
         location: locationsById.get(stop.location_id) ?? null,
       });
     }

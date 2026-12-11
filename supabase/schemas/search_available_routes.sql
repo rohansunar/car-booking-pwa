@@ -30,18 +30,18 @@ language sql stable security invoker set search_path = public as $$
   route_options as (
     select pair.*,
            coalesce(pair.departs_at,
-             (p_travel_date + pair.departure_time) at time zone pair.time_zone) as trip_departs_at,
+             (p_travel_date + pair.first_stop_time) at time zone pair.time_zone) as trip_departs_at,
            coalesce(pair.arrives_at,
-             (p_travel_date + pair.arrival_time) at time zone pair.time_zone) as trip_arrives_at,
+             (p_travel_date + pair.last_stop_time) at time zone pair.time_zone) as trip_arrives_at,
            case when pair.operating_days is null
              then (pair.departs_at at time zone pair.time_zone)::date
              else p_travel_date
            end as service_date,
            coalesce(pair.pickup_departs_at, pair.pickup_arrives_at,
-             (p_travel_date + coalesce(pair.pickup_departs_time, pair.pickup_arrives_time, pair.departure_time))
+             (p_travel_date + coalesce(pair.pickup_departs_time, pair.pickup_arrives_time))
                at time zone pair.time_zone, pair.departs_at) as pickup_at,
            coalesce(pair.dropoff_arrives_at, pair.dropoff_departs_at,
-             (p_travel_date + coalesce(pair.dropoff_arrives_time, pair.dropoff_departs_time, pair.arrival_time))
+             (p_travel_date + coalesce(pair.dropoff_arrives_time, pair.dropoff_departs_time))
                at time zone pair.time_zone, pair.arrives_at) as dropoff_at
     from public.search_route_stop_pairs pair
     where (lower(pair.trip_origin) = lower(trim(p_from))
@@ -59,9 +59,7 @@ language sql stable security invoker set search_path = public as $$
         (route.operating_days is null and route.trip_departs_at is not null
           and route.trip_arrives_at is not null)
         or (route.operating_days is not null
-          and extract(isodow from p_travel_date)::smallint = any(route.operating_days)
-          and (route.service_start_date is null or p_travel_date >= route.service_start_date)
-          and (route.service_end_date is null or p_travel_date <= route.service_end_date))
+          and extract(isodow from p_travel_date)::smallint = any(route.operating_days))
       )
   ),
   -- Delegate seat counting so its reservation rules can be debugged independently.

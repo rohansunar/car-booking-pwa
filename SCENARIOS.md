@@ -57,3 +57,23 @@ Create function to list , view for particular vehicle
 4. Add Comments to Explain Logics but Short and percise
 5. follow  operator-trips codebase style
 6. Add APIs in APIs.md file
+
+
+Add Features while trip details create for operator-trips function 
+1. Auto Create trip_stops starting Point from  1 to 50 , Keep arrives_time 10:00 and departs_time 10:05 as default database
+2. Auto Create trip_seat_fares data for all seat_count in vehicles table for trips_stops Point 1 to 50 , Example Point 1 to 50 there will be 5 fares for vehicles having seats of 5
+3. Auto Create trip_seat_fares data for all seat_count in vehicles table for all trips_stops added for same trip.
+4. When trip_stops data are created using operator-trip-stops auto create trip_seat_fares
+Example 
+When 2 is added in stop_order table 
+For Point 1 to 2 - fare_price for each seats
+For Point 2 to 50 - fare_price for each seats
+if next stop_order 3 is added
+For Point 1 to 3 - fare_price for each seats
+For Point 2 to 3 - fare_price for each seats
+For Point 3 to 50 - fare_price for each seats
+Keep fare_price default as 100
+This are my thoughts what do you think and also suggested me how handle to last trip_stops
+as how many stops can be added by users for any trips i am thinking of adding as 50 so any other stops added will increament by 1
+
+

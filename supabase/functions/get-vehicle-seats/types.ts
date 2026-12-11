@@ -14,15 +14,11 @@ export type TripRow = {
   vehicle_id: string;
   departs_at: string | null;
   operating_days: number[] | null;
-  service_start_date: string | null;
-  service_end_date: string | null;
   time_zone: string;
 };
 
-export type TripSegmentRow = {
-  segment_no: number;
-  from_stop_order: number;
-  to_stop_order: number;
+export type TripStopRow = {
+  stop_order: number;
 };
 
 export type BookingSeatRow = {

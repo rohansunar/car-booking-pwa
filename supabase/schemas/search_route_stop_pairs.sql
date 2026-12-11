@@ -15,11 +15,13 @@ select
   dropoff_location.city as dropoff_city,
   t.departs_at,
   t.arrives_at,
-  t.departure_time,
-  t.arrival_time,
+  (select coalesce(first_stop.departs_time, first_stop.arrives_time)
+     from public.trip_stops first_stop where first_stop.trip_id = t.id
+     order by first_stop.stop_order limit 1) as first_stop_time,
+  (select coalesce(last_stop.arrives_time, last_stop.departs_time)
+     from public.trip_stops last_stop where last_stop.trip_id = t.id
+     order by last_stop.stop_order desc limit 1) as last_stop_time,
   t.operating_days,
-  t.service_start_date,
-  t.service_end_date,
   t.time_zone,
   pickup.stop_order as pickup_order,
   dropoff.stop_order as dropoff_order,
@@ -42,11 +44,10 @@ where t.status = 'scheduled'
   and dropoff.stop_order > pickup.stop_order
   and (
     select count(*)
-    from public.trip_segments segment
-    where segment.trip_id = t.id
-      and segment.segment_no >= pickup.stop_order
-      and segment.segment_no < dropoff.stop_order
-  ) = dropoff.stop_order - pickup.stop_order;
+    from public.trip_stops route_stop
+    where route_stop.trip_id = t.id
+      and route_stop.stop_order between pickup.stop_order and dropoff.stop_order
+  ) = dropoff.stop_order - pickup.stop_order + 1;
 
 comment on view public.search_route_stop_pairs is
   'Scheduled trips paired with valid pickup and dropoff rows from trip_stops.';
@@ -61,7 +62,6 @@ grant select on
   public.vehicles,
   public.trip_stops,
   public.locations,
-  public.trip_segments,
   public.vehicle_layouts,
   public.booking_seats,
   public.trip_seat_fares
