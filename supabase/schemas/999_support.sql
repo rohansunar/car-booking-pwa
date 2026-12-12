@@ -5,7 +5,6 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   owner_role_id uuid;
   v_operator_id uuid;
-  operator_name text;
 begin
   insert into public.profiles (id, full_name, avatar_url, phone)
   values (p_user_id, p_metadata->>'full_name', p_metadata->>'avatar_url', p_metadata->>'phone')
@@ -24,10 +23,8 @@ begin
   order by o.created_at, o.id limit 1;
 
   if v_operator_id is null then
-    operator_name := coalesce(nullif(p_metadata->>'operator_name', ''),
-      nullif(p_metadata->>'full_name', '') || '''s Operator', 'New Operator');
-    insert into public.operators (name, owner_id)
-    values (operator_name, p_user_id) returning id into v_operator_id;
+    insert into public.operators (owner_id)
+    values (p_user_id) returning id into v_operator_id;
   end if;
 
   insert into public.operator_members (operator_id, user_id, role_id, status)

@@ -36,7 +36,7 @@ begin
       '',
       now(),
       '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"RideBook Demo Owner"}'::jsonb,
+      '{"full_name":"Himalayan Valley Travels"}'::jsonb,
       now(),
       now()
     ) on conflict (id) do nothing;
@@ -44,8 +44,8 @@ begin
     -- Local resets may not install an auth.users trigger, so ensure the demo
     -- account's public records exist even when handle_new_user is not attached.
     insert into public.profiles (id, full_name)
-    values ('10000000-0000-4000-8000-000000000001', 'RideBook Demo Owner')
-    on conflict (id) do nothing;
+    values ('10000000-0000-4000-8000-000000000001', 'Himalayan Valley Travels')
+    on conflict (id) do update set full_name = excluded.full_name;
 
     insert into public.customers (id, name, email)
     values ('10000000-0000-4000-8000-000000000001', 'RideBook Demo Owner', 'ridebook-demo-owner@local.test')
@@ -69,10 +69,10 @@ begin
     raise exception 'Route search sample requires Darjeeling, Ghoom Station, Kurseong, and Siliguri locations.';
   end if;
 
-  insert into public.operators (id, name, owner_id, status)
-  values ('20000000-0000-4000-8000-000000000001', 'Himalayan Valley Travels', sample_owner_id, 'approved')
+  insert into public.operators (id, owner_id, status)
+  values ('20000000-0000-4000-8000-000000000001', sample_owner_id, 'approved')
   on conflict (id) do update
-    set name = excluded.name, owner_id = excluded.owner_id, status = excluded.status;
+    set owner_id = excluded.owner_id, status = excluded.status;
 
   insert into public.vehicles (id, operator_id, plate_no, seat_count, vehicle_layout_id)
   values ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'WB-73A-1001', 5,
