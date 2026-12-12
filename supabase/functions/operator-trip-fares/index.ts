@@ -5,6 +5,9 @@ import { OperatorTripFareService } from "./fare-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handleOperatorTripFares(request, new OperatorTripFareService(ctx.supabaseAdmin));
+    return handleOperatorTripFares(
+      request,
+      new OperatorTripFareService(ctx.supabaseAdmin),
+    );
   }),
 };

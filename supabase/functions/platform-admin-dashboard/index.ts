@@ -5,6 +5,9 @@ import { PlatformAdminDashboardService } from "./dashboard-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handlePlatformAdminDashboard(request, new PlatformAdminDashboardService(ctx.supabaseAdmin));
+    return handlePlatformAdminDashboard(
+      request,
+      new PlatformAdminDashboardService(ctx.supabaseAdmin),
+    );
   }),
 };

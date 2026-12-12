@@ -21,8 +21,11 @@ export class BookingService implements BookingWriter {
       p_service_date: input.travel_date,
     });
     if (error) throw error;
-    const { data: booking, error: bookingError } = await this.db.from("bookings")
-      .select("id,status,payment_status,total_amount").eq("id", data).single();
+    const { data: booking, error: bookingError } = await this.db
+      .from("bookings")
+      .select("id,status,payment_status,total_amount")
+      .eq("id", data)
+      .single();
     if (bookingError) throw bookingError;
     return { ...booking, total_amount: Number(booking.total_amount) };
   }

@@ -6,7 +6,10 @@ export type TripStopFields = {
   departs_time: string | null;
 };
 
-export type TripStopTrip = { operator_id: string; operating_days: number[] | null };
+export type TripStopTrip = {
+  operator_id: string;
+  operating_days: number[] | null;
+};
 
 export interface OperatorTripStopStore {
   getUserId(token: string): Promise<string | null>;
@@ -15,6 +18,13 @@ export interface OperatorTripStopStore {
   authorize(userId: string, operatorId: string): Promise<boolean>;
   list(tripId: string): Promise<unknown[]>;
   create(tripId: string, fields: TripStopFields): Promise<unknown>;
-  update(tripId: string, stopId: string, fields: TripStopFields): Promise<unknown | null>;
-  remove(tripId: string, stopId: string): Promise<"deleted" | "not_found" | "not_last">;
+  update(
+    tripId: string,
+    stopId: string,
+    fields: TripStopFields,
+  ): Promise<unknown | null>;
+  remove(
+    tripId: string,
+    stopId: string,
+  ): Promise<"deleted" | "not_found" | "not_last">;
 }

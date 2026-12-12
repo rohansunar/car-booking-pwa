@@ -103,9 +103,34 @@ All requests require a valid bearer token for an active platform member assigned
 - `PATCH?layout_id=<layout_uuid>` updates supplied `name`, `seat_count`, `seat_rows`, and/or image file fields.
 - `DELETE?layout_id=<layout_uuid>` deletes an unused layout and its uploaded images. Layouts referenced by vehicles cannot be deleted.
 
+## Admin Vehicles
+
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Admins can change vehicle status to `draft`, `pending`, `approved`, `active`, or `suspended`. Vehicle layout changes update `seat_count` from the selected layout. The vehicle must remain with its current operator.
+
+**Base endpoint:** `https://<project>.supabase.co/functions/v1/admin-vehicles`
+
+- `GET` lists all vehicles with their operator IDs, plate numbers, status, seat counts, and layout IDs.
+- `PATCH?vehicle_id=<vehicle_uuid>` updates any combination of `status`, `plate_no`, and `vehicle_layout_id`.
+
+Example PATCH body:
+
+```json
+{
+  "status": "approved",
+  "plate_no": "WB-73A-1002",
+  "vehicle_layout_id": "<layout_uuid>"
+}
+```
+
+The response includes the updated vehicle. A layout change derives `seat_count` from the selected layout; a duplicate plate number for that operator returns HTTP `409`.
+
 ## Platform Admin Dashboard
 
 `GET https://<project>.supabase.co/functions/v1/platform-admin-dashboard` requires an active platform Super Admin bearer token. It returns total operator, vehicle, and booking counts plus the latest eight records in each list.
+
+The same endpoint supports server-paginated full records for the Operators, Vehicles, and Bookings admin sections. Set `resource` to `operators`, `vehicles`, or `bookings`; `page` defaults to `1` and `page_size` defaults to `10` (maximum `100`). The response includes `records`, `total`, `page`, `page_size`, and `total_pages`.
+
+Example: `GET /functions/v1/platform-admin-dashboard?resource=bookings&page=2&page_size=25`
 
 ## Platform Admin Accounts
 

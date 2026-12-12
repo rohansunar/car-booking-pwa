@@ -5,6 +5,9 @@ import { OperatorVehicleBookingService } from "./booking-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handleOperatorVehicleBookings(request, new OperatorVehicleBookingService(ctx.supabaseAdmin));
+    return handleOperatorVehicleBookings(
+      request,
+      new OperatorVehicleBookingService(ctx.supabaseAdmin),
+    );
   }),
 };

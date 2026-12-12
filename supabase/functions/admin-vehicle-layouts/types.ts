@@ -14,6 +14,10 @@ export interface AdminVehicleLayoutStore {
   isPlatformAdmin(userId: string): Promise<boolean>;
   list(): Promise<unknown[]>;
   create(fields: VehicleLayoutFields, images: LayoutImages): Promise<unknown>;
-  update(layoutId: string, fields: Partial<VehicleLayoutFields>, images: LayoutImages): Promise<unknown | null>;
+  update(
+    layoutId: string,
+    fields: Partial<VehicleLayoutFields>,
+    images: LayoutImages,
+  ): Promise<unknown | null>;
   remove(layoutId: string): Promise<boolean>;
 }

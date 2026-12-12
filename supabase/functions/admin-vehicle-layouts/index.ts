@@ -5,6 +5,9 @@ import { AdminVehicleLayoutService } from "./layout-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handleAdminVehicleLayouts(request, new AdminVehicleLayoutService(ctx.supabaseAdmin));
+    return handleAdminVehicleLayouts(
+      request,
+      new AdminVehicleLayoutService(ctx.supabaseAdmin),
+    );
   }),
 };

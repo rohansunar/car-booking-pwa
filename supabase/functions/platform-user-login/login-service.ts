@@ -4,10 +4,11 @@ export class PlatformUserLoginService implements PlatformUserLoginStore {
   constructor(private readonly db: any) {}
 
   async signIn(email: string, password: string): Promise<unknown | null> {
-    const { data: session, error: signInError } = await this.db.auth.signInWithPassword({
-      email,
-      password,
-    });
+    const { data: session, error: signInError } =
+      await this.db.auth.signInWithPassword({
+        email,
+        password,
+      });
     if (signInError || !session.session) return null;
     return {
       access_token: session.session.access_token,

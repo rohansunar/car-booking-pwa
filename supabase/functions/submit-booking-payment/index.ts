@@ -5,6 +5,9 @@ import { handleSubmitBookingPayment } from "./handler.ts";
 
 export default {
   fetch: withSupabase({ auth: "none" }, async (request, ctx) => {
-    return handleSubmitBookingPayment(request, new BookingPaymentService(ctx.supabaseAdmin));
+    return handleSubmitBookingPayment(
+      request,
+      new BookingPaymentService(ctx.supabaseAdmin),
+    );
   }),
 };

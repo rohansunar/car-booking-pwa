@@ -5,6 +5,9 @@ import { OperatorTripStopService } from "./stop-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handleOperatorTripStops(request, new OperatorTripStopService(ctx.supabaseAdmin));
+    return handleOperatorTripStops(
+      request,
+      new OperatorTripStopService(ctx.supabaseAdmin),
+    );
   }),
 };

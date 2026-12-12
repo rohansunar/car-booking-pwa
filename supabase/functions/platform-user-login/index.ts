@@ -5,6 +5,9 @@ import { PlatformUserLoginService } from "./login-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "none" }, async (request, ctx) => {
-    return handlePlatformUserLogin(request, new PlatformUserLoginService(ctx.supabaseAdmin));
+    return handlePlatformUserLogin(
+      request,
+      new PlatformUserLoginService(ctx.supabaseAdmin),
+    );
   }),
 };

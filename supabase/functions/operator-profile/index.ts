@@ -5,6 +5,9 @@ import { OperatorProfileService } from "./profile-service.ts";
 
 export default {
   fetch: withSupabase({ auth: "user" }, async (request, ctx) => {
-    return handleOperatorProfile(request, new OperatorProfileService(ctx.supabaseAdmin));
+    return handleOperatorProfile(
+      request,
+      new OperatorProfileService(ctx.supabaseAdmin),
+    );
   }),
 };

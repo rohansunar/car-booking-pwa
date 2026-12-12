@@ -42,6 +42,7 @@ join public.locations pickup_location on pickup_location.id = pickup.location_id
 join public.trip_stops dropoff on dropoff.trip_id = t.id
 join public.locations dropoff_location on dropoff_location.id = dropoff.location_id
 where t.status = 'scheduled'
+  and vehicle.status = 'active'
   and dropoff.stop_order > pickup.stop_order
   and (
     select count(*)

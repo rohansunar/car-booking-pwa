@@ -5,7 +5,10 @@ export type TripFields = {
   time_zone: string;
 };
 
-export type CreateTripInput = TripFields & { vehicle_id: string; operator_id: string };
+export type CreateTripInput = TripFields & {
+  vehicle_id: string;
+  operator_id: string;
+};
 
 export interface OperatorTripStore {
   getUserId(token: string): Promise<string | null>;

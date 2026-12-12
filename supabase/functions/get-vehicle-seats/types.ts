@@ -48,5 +48,11 @@ export type VehicleSeatLayout = {
 };
 
 export type VehicleSeatLayoutReader = {
-  get(vehicleId: string, tripId: string, fromStopOrder: number, toStopOrder: number, serviceDate: string): Promise<VehicleSeatLayout | null>;
+  get(
+    vehicleId: string,
+    tripId: string,
+    fromStopOrder: number,
+    toStopOrder: number,
+    serviceDate: string,
+  ): Promise<VehicleSeatLayout | null>;
 };
