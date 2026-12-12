@@ -560,6 +560,12 @@
       "import_map": "./functions/platform-user-login/deno.json",
       "entrypoint": "./functions/platform-user-login/index.ts"
     },
+    "platform-admin-dashboard": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/platform-admin-dashboard/deno.json",
+      "entrypoint": "./functions/platform-admin-dashboard/index.ts"
+    },
     "operator-trips": {
       "enabled": true,
       "verify_jwt": true,

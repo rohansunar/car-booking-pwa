@@ -367,12 +367,13 @@
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "vehicle_id": "40000000-0000-4000-8000-000000000001",
       "can_book": true,
-      "commission_pct": 5.0,
+      "commission_pct": 5,
       "status": "active"
     }
   ],
   "vehicle_layouts": [
     {
+      "name": "5-seat layout",
       "seat_count": 5,
       "seat_rows": [
         [
@@ -387,6 +388,7 @@
       ]
     },
     {
+      "name": "7-seat layout",
       "seat_count": 7,
       "seat_rows": [
         [
@@ -405,6 +407,7 @@
       ]
     },
     {
+      "name": "9-seat layout",
       "seat_count": 9,
       "seat_rows": [
         [
@@ -425,6 +428,7 @@
       ]
     },
     {
+      "name": "10-seat layout",
       "seat_count": 10,
       "seat_rows": [
         [
@@ -447,6 +451,7 @@
       ]
     },
     {
+      "name": "14-seat layout",
       "seat_count": 14,
       "seat_rows": [
         [

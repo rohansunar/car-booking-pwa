@@ -1,4 +1,5 @@
 export type VehicleLayoutFields = {
+  name: string;
   seat_count: number;
   seat_rows: unknown[][];
 };

@@ -94,14 +94,18 @@ Send `plate_no` and `vehicle_layout_id` in the JSON body. The response includes 
 
 ## Admin Vehicle Layouts
 
-All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Create and update requests use `multipart/form-data`; `seat_rows` is a JSON string containing rows of seat codes. Images accept JPEG, PNG, or WebP up to 5 MB each. `vehicle_image` and `seat_layout_image` are optional on create and update. Responses include public `vehicle_image_url` and `seat_layout_image_url` fields.
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Create and update requests use `multipart/form-data`; `seat_rows` is a JSON string containing rows of seat codes. `name` is required on create and can be updated with PATCH. Images accept JPEG, PNG, or WebP up to 5 MB each. `vehicle_image` and `seat_layout_image` are optional on create and update. Responses include `name` and public `vehicle_image_url` and `seat_layout_image_url` fields.
 
 **Base endpoint:** `https://<project>.supabase.co/functions/v1/admin-vehicle-layouts`
 
 - `GET` lists all layouts, including seat data and image URLs.
-- `POST` creates a layout with `seat_count`, `seat_rows`, and optional `vehicle_image` / `seat_layout_image` file fields.
-- `PATCH?layout_id=<layout_uuid>` updates supplied `seat_count`, `seat_rows`, and/or image file fields.
+- `POST` creates a layout with `name`, `seat_count`, `seat_rows`, and optional `vehicle_image` / `seat_layout_image` file fields.
+- `PATCH?layout_id=<layout_uuid>` updates supplied `name`, `seat_count`, `seat_rows`, and/or image file fields.
 - `DELETE?layout_id=<layout_uuid>` deletes an unused layout and its uploaded images. Layouts referenced by vehicles cannot be deleted.
+
+## Platform Admin Dashboard
+
+`GET https://<project>.supabase.co/functions/v1/platform-admin-dashboard` requires an active platform Super Admin bearer token. It returns total operator, vehicle, and booking counts plus the latest eight records in each list.
 
 ## Platform Admin Accounts
 

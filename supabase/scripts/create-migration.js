@@ -8,9 +8,15 @@ const migrationDir = path.join(
 );
 
 const tableDir = path.join(schemaDir, 'tables');
-const rootFiles = fs.readdirSync(schemaDir)
-  .filter(file => file.endsWith('.sql') && file !== '999_support.sql')
-  .sort();
+// Root schema files have dependencies: types are used by tables, and route
+// search functions depend on the tables and stop-pair view. Keep this order
+// explicit instead of relying on alphabetical filenames.
+const rootFiles = [
+  'types.sql',
+  'search_route_stop_pairs.sql',
+  'search_route_available_seats.sql',
+  'search_available_routes.sql',
+].filter(file => fs.existsSync(path.join(schemaDir, file)));
 const tableFiles = fs.readdirSync(tableDir)
   .filter(file => file.endsWith('.sql'))
   .sort()
@@ -18,7 +24,9 @@ const tableFiles = fs.readdirSync(tableDir)
 const supportFiles = fs.readdirSync(schemaDir)
   .filter(file => file.endsWith('.sql') && file === '999_support.sql')
   .sort();
-const files = [...rootFiles, ...tableFiles, ...supportFiles];
+const typeFiles = rootFiles.filter(file => file === 'types.sql');
+const routeFiles = rootFiles.filter(file => file !== 'types.sql');
+const files = [...typeFiles, ...tableFiles, ...routeFiles, ...supportFiles];
 
 const sql = files.map(file => {
   const content = fs.readFileSync(

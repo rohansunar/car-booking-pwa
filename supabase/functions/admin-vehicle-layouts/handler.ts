@@ -62,6 +62,7 @@ async function readForm(request: Request): Promise<FormData | null> {
 
 function parseFields(form: FormData): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
+  if (form.has("name")) fields.name = form.get("name");
   if (form.has("seat_count")) fields.seat_count = form.get("seat_count");
   if (form.has("seat_rows")) {
     try { fields.seat_rows = JSON.parse(String(form.get("seat_rows"))); }

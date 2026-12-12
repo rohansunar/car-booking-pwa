@@ -1,7 +1,7 @@
 import type { AdminVehicleLayoutStore, LayoutImages, VehicleLayoutFields } from "./types.ts";
 
 const BUCKET = "vehicle-layout-images";
-const LAYOUT_COLUMNS = "id,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path";
+const LAYOUT_COLUMNS = "id,name,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path";
 
 export class AdminVehicleLayoutService implements AdminVehicleLayoutStore {
   constructor(private readonly db: any) {}
