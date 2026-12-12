@@ -17,7 +17,7 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     if (tripError) throw tripError;
     if (!trip) return null;
 
-    const { data: vehicle, error: vehicleError } = await this.db.from("vehicles").select("operator_id,seat_count")
+    const { data: vehicle, error: vehicleError } = await this.db.from("vehicles").select("operator_id,vehicle_layout_id")
       .eq("id", vehicleId).maybeSingle();
     if (vehicleError) throw vehicleError;
     if (!vehicle || vehicle.operator_id !== trip.operator_id) return null;
@@ -25,7 +25,7 @@ export class OperatorTripFareService implements OperatorTripFareStore {
       { data: layout, error: layoutError },
       { data: stops, error: stopsError },
     ] = await Promise.all([
-      this.db.from("vehicle_layouts").select("seat_rows").eq("seat_count", vehicle.seat_count).maybeSingle(),
+      this.db.from("vehicle_layouts").select("id,seat_count,seat_rows").eq("id", vehicle.vehicle_layout_id).maybeSingle(),
       this.db.from("trip_stops").select("stop_order").eq("trip_id", tripId).order("stop_order"),
     ]);
     if (layoutError) throw layoutError;
@@ -33,6 +33,8 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     return {
       operator_id: trip.operator_id,
       seat_codes: passengerSeatCodes(layout?.seat_rows),
+      seat_rows: layout?.seat_rows ?? [],
+      layout: layout ?? null,
       stop_orders: (stops ?? []).map((stop: { stop_order: number }) => stop.stop_order),
     };
   }

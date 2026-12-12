@@ -14,7 +14,7 @@ function invalidVehicleFields(issues: Array<{ path: PropertyKey[]; message: stri
 function databaseError(error: unknown): Response {
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
   if (code === "23505") return json({ error: "A vehicle with this plate number already exists for the operator." }, 409);
-  if (code === "23503") return json({ error: "The selected seat_count has no vehicle layout, or the vehicle is in use." }, 409);
+  if (code === "23503") return json({ error: "The selected vehicle layout does not exist, or the vehicle is in use." }, 409);
   console.error("operator-vehicles failed:", error);
   return json({ error: "Unable to save operator vehicle details." }, 500);
 }

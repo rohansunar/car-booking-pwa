@@ -51,7 +51,7 @@
 
 ## Operator Vehicles
 
-All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `vehicles.manage` permission. `seat_count` must match a row in `vehicle_layouts`; duplicate plate numbers within an operator are rejected.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `vehicles.manage` permission. `vehicle_layout_id` must identify a row in `vehicle_layouts`; duplicate plate numbers within an operator are rejected. The vehicle's `seat_count` is derived from that layout.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicles`
 
@@ -62,11 +62,11 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
 ```json
 {
   "plate_no": "WB-73A-1002",
-  "seat_count": 10
+  "vehicle_layout_id": "<layout_uuid>"
 }
 ```
 
-**Response:** `{ "vehicle": { "id": "...", "operator_id": "...", "plate_no": "WB-73A-1002", "seat_count": 10 } }`
+**Response:** `{ "vehicle": { "id": "...", "operator_id": "...", "plate_no": "WB-73A-1002", "seat_count": 10, "vehicle_layout_id": "<layout_uuid>" } }`
 
 ### Update a vehicle
 
@@ -74,7 +74,7 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicles?vehicle_id=<vehicle_uuid>`
 
-Send `plate_no` and `seat_count` in the JSON body. The response is `{ "vehicle": { "id": "...", "operator_id": "...", "plate_no": "...", "seat_count": 10 } }`.
+Send `plate_no` and `vehicle_layout_id` in the JSON body. The response includes the selected `vehicle_layout_id` and derived `seat_count`.
 
 ### List an operator's vehicles
 
@@ -82,7 +82,7 @@ Send `plate_no` and `seat_count` in the JSON body. The response is `{ "vehicle":
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicles?operator_id=<operator_uuid>`
 
-**Response:** `{ "vehicles": [{ "id": "...", "operator_id": "...", "plate_no": "WB-73A-1002", "seat_count": 10 }] }`
+**Response:** `{ "vehicles": [{ "id": "...", "operator_id": "...", "plate_no": "WB-73A-1002", "seat_count": 10, "vehicle_layout_id": "<layout_uuid>" }] }`
 
 ### Delete a vehicle
 

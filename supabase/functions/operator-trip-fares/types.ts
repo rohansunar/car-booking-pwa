@@ -13,6 +13,13 @@ export type TripFareContext = {
   operator_id: string;
   stop_orders: number[];
   seat_codes: string[];
+  seat_rows: unknown;
+  layout: unknown;
+};
+
+export type TripFareResponse = {
+  layout: unknown;
+  fares: TripFareRoute[];
 };
 
 export interface OperatorTripFareStore {

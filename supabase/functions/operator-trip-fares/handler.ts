@@ -1,7 +1,7 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
 import { buildFareGrid, hasEveryStop } from "./fare-grid.ts";
-import type { OperatorTripFareStore, TripFareFields } from "./types.ts";
+import type { OperatorTripFareStore, TripFareFields, TripFareResponse } from "./types.ts";
 import { createFareSchema, updateFareSchema, validationDetails } from "./validation.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -68,7 +68,13 @@ export async function handleOperatorTripFares(request: Request, store: OperatorT
       if (!trip.seat_codes.includes(fare.seat_code)) return json({ error: "seat_code is not a passenger seat in this vehicle's layout." }, 400);
     }
 
-    if (request.method === "GET") return json({ fares: buildFareGrid(trip, await store.list(tripId)) });
+    if (request.method === "GET") {
+      const response: TripFareResponse = {
+        layout: trip.layout,
+        fares: buildFareGrid(trip, await store.list(tripId)),
+      };
+      return json(response);
+    }
     if (request.method === "POST") return json({ fare: await store.create(tripId, fare!) }, 201);
     if (request.method === "PATCH") {
       const updated = await store.update(tripId, fareKey!, updatedPrice!);

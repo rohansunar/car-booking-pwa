@@ -25,7 +25,7 @@ export class OperatorVehicleService implements OperatorVehicleStore {
 
   async list(operatorId: string): Promise<unknown[]> {
     const { data, error } = await this.db.from("vehicles")
-      .select("id,operator_id,plate_no,seat_count")
+      .select("id,operator_id,plate_no,seat_count,vehicle_layout_id")
       .eq("operator_id", operatorId).order("plate_no");
     if (error) throw error;
     return data ?? [];
@@ -46,15 +46,23 @@ export class OperatorVehicleService implements OperatorVehicleStore {
   }
 
   async create(input: VehicleInput): Promise<unknown> {
+    const { data: layout, error: layoutError } = await this.db.from("vehicle_layouts")
+      .select("seat_count").eq("id", input.vehicle_layout_id).maybeSingle();
+    if (layoutError) throw layoutError;
+    if (!layout) throw { code: "23503" };
     const { data, error } = await this.db.from("vehicles")
-      .insert(input).select("id,operator_id,plate_no,seat_count").single();
+      .insert({ ...input, seat_count: layout.seat_count }).select("id,operator_id,plate_no,seat_count,vehicle_layout_id").single();
     if (error) throw error;
     return data;
   }
 
-  async update(vehicleId: string, input: Pick<VehicleInput, "plate_no" | "seat_count">): Promise<unknown | null> {
-    const { data, error } = await this.db.from("vehicles").update(input)
-      .eq("id", vehicleId).select("id,operator_id,plate_no,seat_count").maybeSingle();
+  async update(vehicleId: string, input: Pick<VehicleInput, "plate_no" | "vehicle_layout_id">): Promise<unknown | null> {
+    const { data: layout, error: layoutError } = await this.db.from("vehicle_layouts")
+      .select("seat_count").eq("id", input.vehicle_layout_id).maybeSingle();
+    if (layoutError) throw layoutError;
+    if (!layout) throw { code: "23503" };
+    const { data, error } = await this.db.from("vehicles").update({ ...input, seat_count: layout.seat_count })
+      .eq("id", vehicleId).select("id,operator_id,plate_no,seat_count,vehicle_layout_id").maybeSingle();
     if (error) throw error;
     return data;
   }

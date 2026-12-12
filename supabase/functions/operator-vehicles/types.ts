@@ -1,4 +1,4 @@
-export type VehicleInput = { operator_id: string; plate_no: string; seat_count: number };
+export type VehicleInput = { operator_id: string; plate_no: string; vehicle_layout_id: string };
 
 export interface OperatorVehicleStore {
   getUserId(token: string): Promise<string | null>;
@@ -7,6 +7,6 @@ export interface OperatorVehicleStore {
   getVehicleOperatorId(vehicleId: string): Promise<string | null>;
   list(operatorId: string): Promise<unknown[]>;
   create(input: VehicleInput): Promise<unknown>;
-  update(vehicleId: string, input: Pick<VehicleInput, "plate_no" | "seat_count">): Promise<unknown | null>;
+  update(vehicleId: string, input: Pick<VehicleInput, "plate_no" | "vehicle_layout_id">): Promise<unknown | null>;
   remove(vehicleId: string): Promise<boolean>;
 }
