@@ -15,7 +15,6 @@ npx supabase db push --include-seed --remote
 ```
 
 supabase migration up
-
 /* To invoke locally:
 
   1. Run `supabase start` (see: https://supabase.com/docs/reference/cli/supabase-start)

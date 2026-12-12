@@ -548,6 +548,18 @@
       "import_map": "./functions/operator-vehicles/deno.json",
       "entrypoint": "./functions/operator-vehicles/index.ts"
     },
+    "admin-vehicle-layouts": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-vehicle-layouts/deno.json",
+      "entrypoint": "./functions/admin-vehicle-layouts/index.ts"
+    },
+    "platform-user-login": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/platform-user-login/deno.json",
+      "entrypoint": "./functions/platform-user-login/index.ts"
+    },
     "operator-trips": {
       "enabled": true,
       "verify_jwt": true,

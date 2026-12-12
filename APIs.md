@@ -92,6 +92,33 @@ Send `plate_no` and `vehicle_layout_id` in the JSON body. The response includes 
 
 **Response:** `{ "deleted": true }`. A vehicle referenced by existing trips cannot be deleted.
 
+## Admin Vehicle Layouts
+
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Create and update requests use `multipart/form-data`; `seat_rows` is a JSON string containing rows of seat codes. Images accept JPEG, PNG, or WebP up to 5 MB each. `vehicle_image` and `seat_layout_image` are optional on create and update. Responses include public `vehicle_image_url` and `seat_layout_image_url` fields.
+
+**Base endpoint:** `https://<project>.supabase.co/functions/v1/admin-vehicle-layouts`
+
+- `GET` lists all layouts, including seat data and image URLs.
+- `POST` creates a layout with `seat_count`, `seat_rows`, and optional `vehicle_image` / `seat_layout_image` file fields.
+- `PATCH?layout_id=<layout_uuid>` updates supplied `seat_count`, `seat_rows`, and/or image file fields.
+- `DELETE?layout_id=<layout_uuid>` deletes an unused layout and its uploaded images. Layouts referenced by vehicles cannot be deleted.
+
+## Platform Admin Accounts
+
+To bootstrap the first Super Admin, create a user in Supabase Auth and insert that user's ID into `platform_members` with the platform `Super Admin` role. Subsequent platform users can sign in with their email and password.
+
+### Sign in as a Platform User
+
+`POST https://<project>.supabase.co/functions/v1/platform-user-login`
+
+JSON body:
+
+```json
+{ "email": "admin@example.com", "password": "your-password" }
+```
+
+Returns the Supabase `access_token`, `refresh_token`, and expiry fields for use as the bearer session.
+
 ## Operator Trips
 
 All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Trip listing and creation are scoped to a vehicle; the operator is resolved from that vehicle. Updates and deletes are scoped to the trip's operator.
