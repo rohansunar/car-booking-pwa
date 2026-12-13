@@ -33,6 +33,8 @@ type Booking = {
   to: string
   pickupPoint?: string
   dropPoint?: string
+  pickupPointId?: string
+  dropPointId?: string
   date: string
   departure: string
   seats: SeatPrice[]

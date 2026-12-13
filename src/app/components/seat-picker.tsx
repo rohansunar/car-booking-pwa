@@ -24,8 +24,10 @@ function formatPrice(price: number) {
 
 export default function SeatPicker({ ride, date, passengerCount }: SeatPickerProps) {
   const [selectedSeats, setSelectedSeats] = useState<string[]>([])
-  const [pickupPoint, setPickupPoint] = useState(getRidePoints(ride.from)[0])
-  const [dropPoint, setDropPoint] = useState(getRidePoints(ride.to)[0])
+  const pickupPoints = getRidePoints(ride.from, 'pickup')
+  const dropoffPoints = getRidePoints(ride.to, 'dropoff')
+  const [pickupPointId, setPickupPointId] = useState(pickupPoints[0]?.id ?? '')
+  const [dropoffPointId, setDropoffPointId] = useState(dropoffPoints[0]?.id ?? '')
   const layout = vehicleLayouts[String(ride.capacity) as keyof typeof vehicleLayouts]
   const seatsById = new Map(ride.seats.map((seat) => [seat.id, seat]))
 
@@ -37,16 +39,14 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
     })
   }
 
-  const total = ride.seats
-    .filter((seat) => selectedSeats.includes(seat.id))
-    .reduce((sum, seat) => sum + seat.price, 0)
+  const total = ride.seats.filter((seat) => selectedSeats.includes(seat.id)).reduce((sum, seat) => sum + seat.price, 0)
   const checkoutQuery = new URLSearchParams({
     ride: ride.id,
     seats: selectedSeats.join(','),
     date,
     passengers: String(passengerCount),
-    pickup: pickupPoint,
-    drop: dropPoint,
+    pickup_point_id: pickupPointId,
+    dropoff_point_id: dropoffPointId,
   }).toString()
 
   function renderSeat(seatId: string) {
@@ -58,7 +58,14 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
           aria-label="Driver seat, not bookable"
           className="flex h-20 w-[2.9rem] shrink-0 flex-col items-center justify-center rounded-2xl border border-[#cbd5ce] bg-[#e5ebe6] px-0.5 text-center text-[#66756c] shadow-[inset_0_2px_3px_rgba(47,70,56,0.08)] sm:h-[6.25rem] sm:w-[4.1rem] sm:rounded-[1.1rem] sm:px-1"
         >
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="mb-1 h-6 w-6" stroke="currentColor" strokeWidth="1.7">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="mb-1 h-6 w-6"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          >
             <circle cx="12" cy="12" r="9" />
             <circle cx="12" cy="12" r="2" />
             <path d="M5.6 5.6 10.5 10.5M18.4 5.6l-4.9 4.9M12 14v7" />
@@ -115,25 +122,37 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-base font-bold text-[#173f3b]">Choose your seats</h3>
-          <p className="mt-1 text-xs text-[#78877f] sm:text-sm">Select {passengerCount} {passengerCount === 1 ? 'seat' : 'seats'} for your group.</p>
+          <p className="mt-1 text-xs text-[#78877f] sm:text-sm">
+            Select {passengerCount} {passengerCount === 1 ? 'seat' : 'seats'} for your group.
+          </p>
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[10px] text-[#718078] sm:gap-3 sm:text-xs">
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded border border-[#c8d8cd] bg-white" /> Available</span>
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#1d493d]" /> Selected</span>
-          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#e8ece9]" /> Taken</span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded border border-[#c8d8cd] bg-white" /> Available
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded bg-[#1d493d]" /> Selected
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded bg-[#e8ece9]" /> Taken
+          </span>
         </div>
       </div>
 
       <div className="mt-4 rounded-[1.5rem] border border-[#e5e7df] bg-[#f7f7f2] p-3 sm:rounded-[2rem] sm:p-6">
         <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] text-[#95a199]">
-          {ride.capacityIncludesDriver
-            ? `${ride.capacity}-seater layout`
-            : `${ride.capacity} passenger seats + driver`}
+          {ride.capacityIncludesDriver ? `${ride.capacity}-seater layout` : `${ride.capacity} passenger seats + driver`}
         </p>
 
         <div className="relative mx-auto mt-4 max-w-[26rem] rounded-[2.25rem] border-4 border-[#d5dfd5] bg-[#eaf0e8] px-2 pb-4 pt-3 shadow-[inset_0_2px_8px_rgba(48,78,59,0.08)] sm:rounded-[3.5rem] sm:border-[6px] sm:px-5 sm:pb-5 sm:pt-4">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-16 left-1.5 w-1 rounded-full bg-white/80" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-16 right-1.5 w-1 rounded-full bg-white/80" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-16 left-1.5 w-1 rounded-full bg-white/80"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-16 right-1.5 w-1 rounded-full bg-white/80"
+          />
 
           <div className="relative mx-auto flex h-9 max-w-[18rem] items-center justify-center rounded-t-[1.8rem] rounded-b-lg border border-[#c6d7cb] bg-gradient-to-b from-[#d6e6db] to-[#edf4ef]">
             <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#799181]">Windscreen · front</span>
@@ -141,22 +160,28 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
 
           <div className="relative mt-4 space-y-4">
             {layout.map((row, rowIndex) => {
-              const rowName = rowIndex === 0
-                ? 'Front row'
-                : rowIndex === layout.length - 1
-                  ? 'Rear row'
-                  : layout.length === 3
-                    ? 'Middle row'
-                    : `Row ${rowIndex + 1}`
+              const rowName =
+                rowIndex === 0
+                  ? 'Front row'
+                  : rowIndex === layout.length - 1
+                    ? 'Rear row'
+                    : layout.length === 3
+                      ? 'Middle row'
+                      : `Row ${rowIndex + 1}`
 
               return (
                 <div key={`row-${rowIndex}`}>
-                  <p className="mb-1.5 text-center text-[9px] font-semibold uppercase tracking-[0.15em] text-[#9aaa9f]">{rowName}</p>
+                  <p className="mb-1.5 text-center text-[9px] font-semibold uppercase tracking-[0.15em] text-[#9aaa9f]">
+                    {rowName}
+                  </p>
                   <div className="flex min-h-20 items-center justify-center gap-1 sm:min-h-[6.25rem] sm:gap-1.5">
                     {row.map((seatId, seatIndex) => (
                       <Fragment key={seatId}>
                         {row.length === 4 && seatIndex === 2 && (
-                          <span aria-hidden="true" className="w-2 shrink-0 border-l border-dashed border-[#ccd9cf] self-stretch" />
+                          <span
+                            aria-hidden="true"
+                            className="w-2 shrink-0 border-l border-dashed border-[#ccd9cf] self-stretch"
+                          />
                         )}
                         {renderSeat(seatId)}
                       </Fragment>
@@ -167,26 +192,58 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
             })}
           </div>
 
-          <div aria-hidden="true" className="relative mx-auto mt-4 h-3 max-w-[15rem] rounded-b-xl border-x border-b border-[#c8d8cd] bg-[#dce9df]" />
+          <div
+            aria-hidden="true"
+            className="relative mx-auto mt-4 h-3 max-w-[15rem] rounded-b-xl border-x border-b border-[#c8d8cd] bg-[#dce9df]"
+          />
         </div>
       </div>
 
-      <section className="mt-5 rounded-[1.5rem] border border-[#e4e5dc] bg-white p-4 sm:mt-6 sm:rounded-[1.75rem] sm:p-5" aria-labelledby={`stops-title-${ride.id}`}>
+      <section
+        className="mt-5 rounded-[1.5rem] border border-[#e4e5dc] bg-white p-4 sm:mt-6 sm:rounded-[1.75rem] sm:p-5"
+        aria-labelledby={`stops-title-${ride.id}`}
+      >
         <div className="mb-4">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#bc804a]">Your journey, your stops</p>
-          <h4 id={`stops-title-${ride.id}`} className="mt-1 text-base font-bold text-[#173f3b]">Select pickup and drop-off points</h4>
+          <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-[#bc804a]">
+            Your journey, your stops
+          </p>
+          <h4 id={`stops-title-${ride.id}`} className="mt-1 text-base font-bold text-[#173f3b]">
+            Select pickup and drop-off points
+          </h4>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block rounded-2xl bg-[#f7f7f2] px-4 py-3 text-[10px] font-extrabold uppercase tracking-[0.13em] text-[#839087]">
-            <span className="flex items-center gap-2"><span className="text-[#43815e]">●</span> Pickup in {ride.from}</span>
-            <select required value={pickupPoint} onChange={(event) => setPickupPoint(event.target.value)} className="mt-1.5 min-h-9 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-[#294740] outline-none">
-              {getRidePoints(ride.from).map((point) => <option key={point} value={point}>{point}</option>)}
+            <span className="flex items-center gap-2">
+              <span className="text-[#43815e]">●</span> Pickup in {ride.from}
+            </span>
+            <select
+              required
+              value={pickupPointId}
+              onChange={(event) => setPickupPointId(event.target.value)}
+              className="mt-1.5 min-h-9 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-[#294740] outline-none"
+            >
+              {pickupPoints.map((point) => (
+                <option key={point.id} value={point.id}>
+                  {point.name}
+                </option>
+              ))}
             </select>
           </label>
           <label className="block rounded-2xl bg-[#f7f7f2] px-4 py-3 text-[10px] font-extrabold uppercase tracking-[0.13em] text-[#839087]">
-            <span className="flex items-center gap-2"><span className="text-[#d18a50]">●</span> Drop-off in {ride.to}</span>
-            <select required value={dropPoint} onChange={(event) => setDropPoint(event.target.value)} className="mt-1.5 min-h-9 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-[#294740] outline-none">
-              {getRidePoints(ride.to).map((point) => <option key={point} value={point}>{point}</option>)}
+            <span className="flex items-center gap-2">
+              <span className="text-[#d18a50]">●</span> Drop-off in {ride.to}
+            </span>
+            <select
+              required
+              value={dropoffPointId}
+              onChange={(event) => setDropoffPointId(event.target.value)}
+              className="mt-1.5 min-h-9 w-full bg-transparent text-sm font-semibold normal-case tracking-normal text-[#294740] outline-none"
+            >
+              {dropoffPoints.map((point) => (
+                <option key={point.id} value={point.id}>
+                  {point.name}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -198,7 +255,7 @@ export default function SeatPicker({ ride, date, passengerCount }: SeatPickerPro
             ? `${selectedSeats.length} ${selectedSeats.length === 1 ? 'seat' : 'seats'} selected · ${formatPrice(total)}`
             : `${selectedSeats.length} of ${passengerCount} ${passengerCount === 1 ? 'seat' : 'seats'} selected`}
         </p>
-        {selectedSeats.length === passengerCount ? (
+        {selectedSeats.length === passengerCount && pickupPointId && dropoffPointId ? (
           <Link
             href={`/checkout?${checkoutQuery}`}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#173f3b] px-5 text-sm font-bold text-white transition hover:bg-[#24564e] sm:w-auto"

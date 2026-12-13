@@ -87,12 +87,30 @@ export async function handleAdminVehicles(
         { error: "Only platform administrators can manage vehicles." },
         403,
       );
-    if (request.method === "GET") return json({ vehicles: await store.list() });
+    if (request.method === "GET") {
+      const url = new URL(request.url);
+      const resource = url.searchParams.get("resource");
+      if (resource === "trips") {
+        const tripVehicleId = url.searchParams.get("vehicle_id");
+        if (!isUuid(tripVehicleId)) {
+          return json({ error: "Provide a valid vehicle_id." }, 400);
+        }
+        return json({ trips: await store.listTrips(tripVehicleId) });
+      }
+      if (resource) {
+        return json({ error: "Resource must be trips when provided." }, 400);
+      }
+      return json({ vehicles: await store.list() });
+    }
     const vehicle = await store.update(vehicleId!, parsed!.data);
     return vehicle
       ? json({ vehicle })
       : json({ error: "Vehicle not found." }, 404);
   } catch (error) {
+    if (request.method === "GET") {
+      console.error("admin-vehicles read failed:", error);
+      return json({ error: "Unable to load vehicle details." }, 500);
+    }
     return databaseError(error);
   }
 }

@@ -27,6 +27,14 @@ export type PlatformAdminDashboard = {
 
 export type AdminRecordResource = "operators" | "vehicles" | "bookings";
 
+export type BookingRecordFilters = {
+  bookingNumber?: number;
+  createdFrom?: string;
+  createdBefore?: string;
+  serviceDate?: string;
+  paymentStatus?: "not_submitted" | "submitted" | "verified" | "rejected";
+};
+
 export type AdminRecordsPage = {
   records: unknown[];
   total: number;
@@ -43,5 +51,6 @@ export interface PlatformAdminDashboardStore {
     resource: AdminRecordResource,
     page: number,
     pageSize: number,
+    filters?: BookingRecordFilters,
   ): Promise<AdminRecordsPage>;
 }

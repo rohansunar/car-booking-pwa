@@ -15,6 +15,7 @@
       "operators",
       "operator_members",
       "locations",
+      "location_points",
       "vehicle_layouts",
       "vehicles",
       "trips",
@@ -376,110 +377,46 @@
       "name": "5-seat layout",
       "seat_count": 5,
       "seat_rows": [
-        [
-          "1A",
-          "D"
-        ],
-        [
-          "2A",
-          "2B",
-          "2C"
-        ]
+        ["1A", "D"],
+        ["2A", "2B", "2C"]
       ]
     },
     {
       "name": "7-seat layout",
       "seat_count": 7,
       "seat_rows": [
-        [
-          "1A",
-          "D"
-        ],
-        [
-          "2A",
-          "2B",
-          "2C"
-        ],
-        [
-          "3A",
-          "3B"
-        ]
+        ["1A", "D"],
+        ["2A", "2B", "2C"],
+        ["3A", "3B"]
       ]
     },
     {
       "name": "9-seat layout",
       "seat_count": 9,
       "seat_rows": [
-        [
-          "1A",
-          "D"
-        ],
-        [
-          "2A",
-          "2B",
-          "2C"
-        ],
-        [
-          "3A",
-          "3B",
-          "3C",
-          "3D"
-        ]
+        ["1A", "D"],
+        ["2A", "2B", "2C"],
+        ["3A", "3B", "3C", "3D"]
       ]
     },
     {
       "name": "10-seat layout",
       "seat_count": 10,
       "seat_rows": [
-        [
-          "1A",
-          "1B",
-          "D"
-        ],
-        [
-          "2A",
-          "2B",
-          "2C",
-          "2D"
-        ],
-        [
-          "3A",
-          "3B",
-          "3C",
-          "3D"
-        ]
+        ["1A", "1B", "D"],
+        ["2A", "2B", "2C", "2D"],
+        ["3A", "3B", "3C", "3D"]
       ]
     },
     {
       "name": "14-seat layout",
       "seat_count": 14,
       "seat_rows": [
-        [
-          "1A",
-          "D"
-        ],
-        [
-          "2A",
-          "2B",
-          "2C",
-          "2D"
-        ],
-        [
-          "3A",
-          "3B",
-          "3C",
-          "3D"
-        ],
-        [
-          "4A",
-          "4B",
-          "4C"
-        ],
-        [
-          "5A",
-          "5B",
-          "5C"
-        ]
+        ["1A", "D"],
+        ["2A", "2B", "2C", "2D"],
+        ["3A", "3B", "3C", "3D"],
+        ["4A", "4B", "4C"],
+        ["5A", "5B", "5C"]
       ]
     }
   ],
@@ -501,15 +438,7 @@
       "departs_at": null,
       "arrives_at": null,
       "status": "scheduled",
-      "operating_days": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
+      "operating_days": [1, 2, 3, 4, 5, 6, 7],
       "time_zone": "Asia/Kolkata"
     }
   ],
@@ -537,6 +466,286 @@
       "name": "Siliguri",
       "city": "Siliguri",
       "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000005",
+      "name": "Gangtok",
+      "city": "Gangtok",
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000006",
+      "name": "Kalimpong",
+      "city": "Kalimpong",
+      "created_at": "2026-11-30T10:00:00+05:30"
+    },
+    {
+      "id": "60000000-0000-4000-8000-000000000007",
+      "name": "Sonada",
+      "city": "Sonada",
+      "created_at": "2026-11-30T10:00:00+05:30"
+    }
+  ],
+  "location_points": [
+    {
+      "id": "61000000-0000-4000-8000-000000000001",
+      "location_id": "60000000-0000-4000-8000-000000000004",
+      "point_type": "pickup",
+      "name": "Tenzing Norgay Bus Terminus",
+      "address": "Hill Cart Road, Siliguri",
+      "landmark": "Main bus terminal",
+      "latitude": null,
+      "longitude": null,
+      "instructions": "Wait near the main entrance.",
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000002",
+      "location_id": "60000000-0000-4000-8000-000000000004",
+      "point_type": "both",
+      "name": "NJP Railway Station",
+      "address": "New Jalpaiguri, Siliguri",
+      "landmark": "Station entrance",
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000003",
+      "location_id": "60000000-0000-4000-8000-000000000004",
+      "point_type": "both",
+      "name": "Bagdogra Airport",
+      "address": "Bagdogra, Siliguri",
+      "landmark": "Airport arrivals",
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000004",
+      "location_id": "60000000-0000-4000-8000-000000000001",
+      "point_type": "both",
+      "name": "Chowk Bazaar",
+      "address": "Chowk Bazaar, Darjeeling",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000005",
+      "location_id": "60000000-0000-4000-8000-000000000001",
+      "point_type": "both",
+      "name": "Darjeeling Mall",
+      "address": "Chowrasta, Darjeeling",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000006",
+      "location_id": "60000000-0000-4000-8000-000000000001",
+      "point_type": "dropoff",
+      "name": "Darjeeling Railway Station",
+      "address": "Darjeeling, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000007",
+      "location_id": "60000000-0000-4000-8000-000000000003",
+      "point_type": "both",
+      "name": "Kurseong Motor Stand",
+      "address": "Hill Cart Road, Kurseong",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000008",
+      "location_id": "60000000-0000-4000-8000-000000000003",
+      "point_type": "both",
+      "name": "Kurseong Railway Station",
+      "address": "Kurseong, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000009",
+      "location_id": "60000000-0000-4000-8000-000000000003",
+      "point_type": "both",
+      "name": "Eagle's Crag",
+      "address": "Kurseong, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000010",
+      "location_id": "60000000-0000-4000-8000-000000000005",
+      "point_type": "both",
+      "name": "Deorali Taxi Stand",
+      "address": "Deorali, Gangtok",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000011",
+      "location_id": "60000000-0000-4000-8000-000000000005",
+      "point_type": "both",
+      "name": "MG Marg",
+      "address": "Gangtok, Sikkim",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000012",
+      "location_id": "60000000-0000-4000-8000-000000000005",
+      "point_type": "both",
+      "name": "Vajra Taxi Stand",
+      "address": "Gangtok, Sikkim",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000013",
+      "location_id": "60000000-0000-4000-8000-000000000006",
+      "point_type": "both",
+      "name": "Kalimpong Bus Stand",
+      "address": "Kalimpong, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000014",
+      "location_id": "60000000-0000-4000-8000-000000000006",
+      "point_type": "both",
+      "name": "Damber Chowk",
+      "address": "Kalimpong, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000015",
+      "location_id": "60000000-0000-4000-8000-000000000006",
+      "point_type": "both",
+      "name": "10th Mile",
+      "address": "Kalimpong, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000016",
+      "location_id": "60000000-0000-4000-8000-000000000007",
+      "point_type": "both",
+      "name": "Sonada Bazaar",
+      "address": "Sonada, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000017",
+      "location_id": "60000000-0000-4000-8000-000000000007",
+      "point_type": "both",
+      "name": "Sonada Railway Station",
+      "address": "Sonada, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000018",
+      "location_id": "60000000-0000-4000-8000-000000000007",
+      "point_type": "both",
+      "name": "Sonada Taxi Stand",
+      "address": "Sonada, West Bengal",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 3
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000019",
+      "location_id": "60000000-0000-4000-8000-000000000002",
+      "point_type": "both",
+      "name": "Ghoom Station Taxi Stand",
+      "address": "Ghoom, Darjeeling",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 1
+    },
+    {
+      "id": "61000000-0000-4000-8000-000000000020",
+      "location_id": "60000000-0000-4000-8000-000000000002",
+      "point_type": "both",
+      "name": "Ghoom Railway Station Entrance",
+      "address": "Ghoom, Darjeeling",
+      "landmark": null,
+      "latitude": null,
+      "longitude": null,
+      "instructions": null,
+      "is_active": true,
+      "display_order": 2
     }
   ],
   "trip_stops": [
@@ -758,6 +967,8 @@
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "start_stop_id": "70000000-0000-4000-8000-000000000001",
       "end_stop_id": "70000000-0000-4000-8000-000000000004",
+      "pickup_point_id": "61000000-0000-4000-8000-000000000004",
+      "dropoff_point_id": "61000000-0000-4000-8000-000000000002",
       "booked_by": "10000000-0000-4000-8000-000000000005",
       "customer_id": "10000000-0000-4000-8000-000000000005",
       "agent_id": null,
@@ -776,6 +987,8 @@
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "start_stop_id": "70000000-0000-4000-8000-000000000002",
       "end_stop_id": "70000000-0000-4000-8000-000000000003",
+      "pickup_point_id": "61000000-0000-4000-8000-000000000019",
+      "dropoff_point_id": "61000000-0000-4000-8000-000000000007",
       "booked_by": "10000000-0000-4000-8000-000000000006",
       "customer_id": "10000000-0000-4000-8000-000000000006",
       "agent_id": null,
@@ -794,6 +1007,8 @@
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "start_stop_id": "70000000-0000-4000-8000-000000000003",
       "end_stop_id": "70000000-0000-4000-8000-000000000004",
+      "pickup_point_id": "61000000-0000-4000-8000-000000000007",
+      "dropoff_point_id": "61000000-0000-4000-8000-000000000002",
       "booked_by": "10000000-0000-4000-8000-000000000007",
       "customer_id": "10000000-0000-4000-8000-000000000007",
       "agent_id": null,
@@ -863,9 +1078,7 @@
       "entity_id": "80000000-0000-4000-8000-000000000001",
       "detail": {
         "channel": "customer",
-        "seats": [
-          "2A"
-        ],
+        "seats": ["2A"],
         "from_stop": "70000000-0000-4000-8000-000000000001",
         "to_stop": "70000000-0000-4000-8000-000000000004",
         "total_amount": 1750
@@ -880,9 +1093,7 @@
       "entity_id": "80000000-0000-4000-8000-000000000002",
       "detail": {
         "channel": "customer",
-        "seats": [
-          "1A"
-        ],
+        "seats": ["1A"],
         "from_stop": "70000000-0000-4000-8000-000000000002",
         "to_stop": "70000000-0000-4000-8000-000000000003",
         "total_amount": 500
@@ -897,9 +1108,7 @@
       "entity_id": "80000000-0000-4000-8000-000000000003",
       "detail": {
         "channel": "customer",
-        "seats": [
-          "1A"
-        ],
+        "seats": ["1A"],
         "from_stop": "70000000-0000-4000-8000-000000000003",
         "to_stop": "70000000-0000-4000-8000-000000000004",
         "total_amount": 700

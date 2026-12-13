@@ -49,6 +49,8 @@
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/get-vehicle-seats?vehicle_id=40000000-0000-4000-8000-000000000001&trip_id=50000000-0000-4000-8000-000000000001&from_stop_order=1&to_stop_order=4&travel_date=2026-12-06`
 
+The response includes active `pickup_points` for the selected origin location and `dropoff_points` for the selected destination location. Pickup results include only `pickup`/`both` points; drop-off results include only `dropoff`/`both` points. Each option includes its ID and passenger-facing name/address.
+
 ## Operator Vehicles
 
 All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `vehicles.manage` permission. `vehicle_layout_id` must identify a row in `vehicle_layouts`; duplicate plate numbers within an operator are rejected. The vehicle's `seat_count` is derived from that layout.
@@ -109,7 +111,8 @@ All requests require a valid bearer token for an active platform member assigned
 
 **Base endpoint:** `https://<project>.supabase.co/functions/v1/admin-vehicles`
 
-- `GET` lists all vehicles with their operator IDs, plate numbers, status, seat counts, and layout IDs.
+- `GET` lists all vehicles with operator names, plate numbers, status, seat counts, and layout IDs.
+- `GET?resource=trips&vehicle_id=<vehicle_uuid>` returns a vehicle's trips, ordered stops with location names and times, and `trip_seat_fares` with readable journey legs and fares.
 - `PATCH?vehicle_id=<vehicle_uuid>` updates any combination of `status`, `plate_no`, and `vehicle_layout_id`.
 
 Example PATCH body:
@@ -129,6 +132,12 @@ The response includes the updated vehicle. A layout change derives `seat_count` 
 `GET https://<project>.supabase.co/functions/v1/platform-admin-dashboard` requires an active platform Super Admin bearer token. It returns total operator, vehicle, and booking counts plus the latest eight records in each list.
 
 The same endpoint supports server-paginated full records for the Operators, Vehicles, and Bookings admin sections. Set `resource` to `operators`, `vehicles`, or `bookings`; `page` defaults to `1` and `page_size` defaults to `10` (maximum `100`). The response includes `records`, `total`, `page`, `page_size`, and `total_pages`.
+
+Booking records include a unique sequence-backed `booking_number`, along with readable passenger, operator, route, schedule, vehicle, seat, pickup point, drop-off point, and payment details for the admin bookings view.
+
+`location_points` stores reusable pickup/drop-off points under a broader `locations` row. Existing bookings may have null point IDs; new booking functions require `pickup_point_id` and `dropoff_point_id` and validate that they belong to the selected start/end stop locations and support the matching point type.
+
+For paginated bookings, optional filters are `booking_number` (numeric or `RB-` prefixed booking number), `created_from` and `created_before` (ISO timestamps, with the upper bound exclusive), `service_date` (`YYYY-MM-DD`), and `payment_status` (`not_submitted`, `submitted`, `verified`, or `rejected`). Filters are applied before pagination and total counts.
 
 Example: `GET /functions/v1/platform-admin-dashboard?resource=bookings&page=2&page_size=25`
 

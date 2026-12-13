@@ -77,3 +77,15 @@ This are my thoughts what do you think and also suggested me how handle to last 
 as how many stops can be added by users for any trips i am thinking of adding as 50 so any other stops added will increament by 1
 
 
+Add features
+1. Users want to choose pick point and drop point when there travelling from Darjeeling to Siliguri
+2. Note that this pick and drop point are different from locations
+3. Also that this specified pick and drop point should be visible to when choose from and to locations no other pick and drop should be visible
+4. before implementing let me know how table design will look like what will be the relationship with other tables
+
+
+
+Add Feature in Admin Project
+CRUD Location 
+CRUD Location Points
+Location in Dashboard 

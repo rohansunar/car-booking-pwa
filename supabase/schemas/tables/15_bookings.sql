@@ -1,10 +1,15 @@
 -- Table: public.bookings
+create sequence public.booking_number_seq;
+
 create table public.bookings (
   id              uuid primary key default gen_random_uuid(),
+  booking_number  bigint not null unique default nextval('public.booking_number_seq'),
   trip_id         uuid not null references public.trips(id),
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
   end_stop_id     uuid not null,
+  pickup_point_id uuid references public.location_points(id) on delete restrict,
+  dropoff_point_id uuid references public.location_points(id) on delete restrict,
   service_date    date not null,
   booked_by       uuid references public.profiles(id),            -- null for guest bookings
   customer_id     uuid not null references public.customers(id),
@@ -25,3 +30,6 @@ create table public.bookings (
   check ((payment_status = 'not_submitted' and upi_transaction_id is null)
       or (payment_status <> 'not_submitted' and upi_transaction_id is not null))
 );
+
+alter sequence public.booking_number_seq
+  owned by public.bookings.booking_number;
