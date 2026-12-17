@@ -1,6 +1,4 @@
 export type TripFields = {
-  departs_at: string | null;
-  arrives_at: string | null;
   operating_days: number[] | null;
   time_zone: string;
 };

@@ -18,8 +18,7 @@ create table public.bookings (
   status          booking_status not null default 'pending',
   total_amount    numeric(10,2) not null check (total_amount >= 0),
   upi_transaction_id text unique,
-  payment_status text not null default 'not_submitted'
-    check (payment_status in ('not_submitted','submitted','verified','rejected')),
+  payment_status payment_status not null default 'not_submitted',
   expires_at      timestamptz,                                    -- pending holds expire
   created_at      timestamptz not null default now(),
   unique (id, trip_id),

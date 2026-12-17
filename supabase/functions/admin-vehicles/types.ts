@@ -14,10 +14,10 @@ export type AdminVehicleFields = {
 export type AdminVehicleTrip = {
   id: string;
   status: string;
-  departs_at: string | null;
-  arrives_at: string | null;
   operating_days: number[] | null;
   time_zone: string;
+  created_at: string;
+  updated_at: string;
   driver: { full_name: string | null; phone: string | null } | null;
   stops: Array<{
     stop_order: number;
@@ -25,7 +25,7 @@ export type AdminVehicleTrip = {
     departs_at: string | null;
     arrives_time: string | null;
     departs_time: string | null;
-    location: { name: string; city: string } | null;
+    location: { name: string } | null;
   }>;
   seat_fares: Array<{
     from_stop_order: number;

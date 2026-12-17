@@ -5,7 +5,7 @@ import type {
 } from "./types.ts";
 
 const TRIP_COLUMNS =
-  "id,operator_id,vehicle_id,driver_user_id,departs_at,arrives_at,operating_days,time_zone,status";
+  "id,operator_id,vehicle_id,driver_user_id,operating_days,time_zone,status,created_at,updated_at";
 
 export class OperatorTripService implements OperatorTripStore {
   constructor(private readonly db: any) {}
@@ -59,7 +59,8 @@ export class OperatorTripService implements OperatorTripStore {
       .from("trips")
       .select(TRIP_COLUMNS)
       .eq("vehicle_id", vehicleId)
-      .order("departs_at", { nullsFirst: false })
+      .order("updated_at", { ascending: false })
+      .order("created_at", { ascending: false })
       .order("id");
     if (error) throw error;
     return data ?? [];

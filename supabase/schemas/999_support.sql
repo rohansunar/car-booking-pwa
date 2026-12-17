@@ -119,9 +119,8 @@ alter table public.agent_grants
 
 create index trip_stops_location_id_idx on public.trip_stops (location_id);
 create index locations_name_lower_idx on public.locations (lower(name));
-create index locations_city_lower_idx on public.locations (lower(city));
-create index trips_status_departure_idx on public.trips (status, departs_at);
-create index on public.trips (operator_id, departs_at);
+create index trips_status_idx on public.trips (status);
+create index trips_operator_id_idx on public.trips (operator_id);
 create index on public.trips (driver_user_id);
 
 create index on public.bookings (trip_id);
@@ -206,8 +205,6 @@ create policy operators_select on operators for select to authenticated
          or is_operator_member(id) or has_platform_perm('operators.review'));
 create policy operators_update on operators for update to authenticated
   using (has_operator_perm(id, 'operator.manage')) with check (has_operator_perm(id, 'operator.manage'));
-revoke update on public.operators from authenticated;
-grant  update (name) on public.operators to authenticated;
 
 create policy op_members_select on operator_members for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'staff.view'));
@@ -318,15 +315,11 @@ begin
     where t.vehicle_id = p_new.vehicle_id and t.id <> p_new.id and t.status in ('draft', 'scheduled')
       and case
         when p_new.operating_days is null and t.operating_days is null
-          then t.departs_at = p_new.departs_at
+          then trip_departure_time(t.id) is not distinct from v_time
         when p_new.operating_days is not null and t.operating_days is not null
           then t.time_zone = p_new.time_zone and t.operating_days && p_new.operating_days
             and trip_departure_time(t.id) is not distinct from v_time
-        when p_new.operating_days is null
-          then (p_new.departs_at at time zone t.time_zone)::time = trip_departure_time(t.id)
-            and extract(isodow from p_new.departs_at at time zone t.time_zone)::smallint = any(t.operating_days)
-        else (t.departs_at at time zone p_new.time_zone)::time = v_time
-          and extract(isodow from t.departs_at at time zone p_new.time_zone)::smallint = any(p_new.operating_days)
+        else false
       end
   ) then
     raise exception 'duplicate trip for this vehicle' using errcode = '23505';
@@ -339,8 +332,8 @@ begin
   if new.status not in ('draft', 'scheduled') then return new; end if;
   -- Leave edits that keep the schedule alone.
   if tg_op = 'UPDATE' and old.status in ('draft', 'scheduled')
-     and (old.vehicle_id, old.departs_at, old.operating_days, old.time_zone)
-       is not distinct from (new.vehicle_id, new.departs_at, new.operating_days, new.time_zone) then
+     and (old.vehicle_id, old.operating_days, old.time_zone)
+       is not distinct from (new.vehicle_id, new.operating_days, new.time_zone) then
     return new;
   end if;
   perform assert_trip_not_duplicate(new);
@@ -369,8 +362,22 @@ from public, anon, authenticated;
 
 drop trigger if exists trips_prevent_duplicate on public.trips;
 create trigger trips_prevent_duplicate
-  before insert or update of vehicle_id, departs_at, operating_days, time_zone, status
+  before insert or update of vehicle_id, operating_days, time_zone, status
   on public.trips for each row execute function public.prevent_duplicate_trip();
+
+create or replace function public.set_trips_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger trips_set_updated_at
+  before update on public.trips
+  for each row execute function public.set_trips_updated_at();
 
 drop trigger if exists trip_stops_prevent_duplicate on public.trip_stops;
 create trigger trip_stops_prevent_duplicate
@@ -378,10 +385,10 @@ create trigger trip_stops_prevent_duplicate
   on public.trip_stops for each row execute function public.prevent_duplicate_trip_departure();
 
 create function public.trip_pickup_points(p_trip uuid)
-returns table (stop_id uuid, stop_order int, name text, city text,
+returns table (stop_id uuid, stop_order int, name text,
                arrives_at timestamptz, departs_at timestamptz)
 language sql stable security definer set search_path = public as $$
-  select s.id, s.stop_order, l.name, l.city, s.arrives_at, s.departs_at
+  select s.id, s.stop_order, l.name, s.arrives_at, s.departs_at
   from trips t
   join trip_stops s on s.trip_id = t.id
   join locations l on l.id = s.location_id
@@ -396,10 +403,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 create function public.trip_drop_points(p_trip uuid, p_pickup_stop uuid)
-returns table (stop_id uuid, stop_order int, name text, city text,
+returns table (stop_id uuid, stop_order int, name text,
                arrives_at timestamptz, departs_at timestamptz)
 language sql stable security definer set search_path = public as $$
-  select drop_stop.id, drop_stop.stop_order, l.name, l.city,
+  select drop_stop.id, drop_stop.stop_order, l.name,
          drop_stop.arrives_at, drop_stop.departs_at
   from trips t
   join trip_stops pickup on pickup.trip_id = t.id and pickup.id = p_pickup_stop
@@ -501,20 +508,15 @@ begin
 
   select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
-  v_service_date := coalesce(p_service_date, (v_trip.departs_at at time zone v_trip.time_zone)::date);
-  if v_service_date is null then raise exception 'service date is required for recurring trips'; end if;
-  if v_trip.operating_days is null then
-    if p_service_date is not null and v_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
-      raise exception 'service date does not match this trip';
-    end if;
-    v_departure_at := v_trip.departs_at;
-  else
-    if not (extract(isodow from v_service_date)::smallint = any(v_trip.operating_days)) then
+  if p_service_date is null then raise exception 'service date is required'; end if;
+  if v_trip.operating_days is not null then
+    if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    select (v_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
-      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
+  v_service_date := p_service_date;
+  select (v_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+    into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops
@@ -643,18 +645,13 @@ begin
   select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
   if p_service_date is null then raise exception 'service date is required'; end if;
-  if v_trip.operating_days is null then
-    if p_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
-      raise exception 'service date does not match this trip';
-    end if;
-    v_departure_at := v_trip.departs_at;
-  else
+  if v_trip.operating_days is not null then
     if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    select (p_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
-      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
+  select (p_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+    into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops where trip_id = p_trip and id = p_from_stop;
@@ -751,6 +748,56 @@ end $$;
 
 revoke all on function public.submit_guest_booking_payment(uuid,text) from public, anon, authenticated;
 grant execute on function public.submit_guest_booking_payment(uuid,text) to service_role;
+
+create function public.review_booking_payment(
+  p_vehicle uuid,
+  p_booking uuid,
+  p_operator uuid,
+  p_actor uuid,
+  p_decision text
+)
+returns payment_status
+language plpgsql security definer set search_path = public as $$
+declare
+  v_status payment_status;
+begin
+  if p_decision is null or p_decision not in ('confirm', 'reject') then
+    raise exception 'invalid payment review decision';
+  end if;
+
+  update bookings b
+  set payment_status = case p_decision
+    when 'confirm' then 'verified'::payment_status
+    else 'rejected'::payment_status
+  end
+  where b.id = p_booking
+    and b.operator_id = p_operator
+    and b.payment_status = 'submitted'
+    and exists (
+      select 1 from trips t
+      where t.id = b.trip_id and t.vehicle_id = p_vehicle
+    )
+  returning b.payment_status into v_status;
+
+  if v_status is null then
+    raise exception 'booking payment is not awaiting review' using errcode = 'P0001';
+  end if;
+
+  insert into audit_log (actor_id, action, entity, entity_id, detail)
+  values (
+    p_actor,
+    case p_decision when 'confirm' then 'booking.payment_verified' else 'booking.payment_rejected' end,
+    'booking',
+    p_booking,
+    jsonb_build_object('payment_status', v_status)
+  );
+  return v_status;
+end $$;
+
+revoke all on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+  to service_role;
 
 create function public.assert_booking_location_points(
   p_trip uuid,

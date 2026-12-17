@@ -56,10 +56,10 @@ export class AdminVehicleService implements AdminVehicleStore {
     const { data: trips, error: tripsError } = await this.db
       .from("trips")
       .select(
-        "id,status,departs_at,arrives_at,operating_days,time_zone,driver:profiles!trips_driver_user_id_fkey(full_name,phone)",
+        "id,status,operating_days,time_zone,created_at,updated_at,driver:profiles!trips_driver_user_id_fkey(full_name,phone)",
       )
       .eq("vehicle_id", vehicleId)
-      .order("departs_at", { ascending: true, nullsFirst: false });
+      .order("created_at", { ascending: false });
     if (tripsError) throw tripsError;
     if (!trips?.length) return [];
 
@@ -68,7 +68,7 @@ export class AdminVehicleService implements AdminVehicleStore {
       this.db
         .from("trip_stops")
         .select(
-          "trip_id,stop_order,arrives_at,departs_at,arrives_time,departs_time,location:locations!trip_stops_location_id_fkey(name,city)",
+          "trip_id,stop_order,arrives_at,departs_at,arrives_time,departs_time,location:locations!trip_stops_location_id_fkey(name)",
         )
         .in("trip_id", tripIds)
         .order("trip_id")

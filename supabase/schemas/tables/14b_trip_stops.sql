@@ -10,5 +10,8 @@ create table public.trip_stops (
   departs_time  time,
   unique (trip_id, stop_order),
   unique (trip_id, id),
-  check (arrives_at is null or departs_at is null or departs_at >= arrives_at)
+  check (
+    ((arrives_at is not null and departs_at is not null and departs_at >= arrives_at)
+      or (arrives_time is not null or departs_time is not null))
+  )
 );

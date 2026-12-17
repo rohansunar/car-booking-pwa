@@ -156,14 +156,12 @@ export default function CheckoutDetails({ ride, seats, date, pickupPoint, dropPo
                 <div className="rounded-2xl bg-[#f7f7f2] p-3.5">
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-[#829087]">Pickup point</p>
                   <p className="mt-1.5 text-sm font-semibold text-[#294740]">{pickupPoint.name}</p>
-                  <p className="mt-1 text-xs text-[#718078]">{pickupPoint.address}</p>
                 </div>
                 <div className="rounded-2xl bg-[#f7f7f2] p-3.5">
                   <p className="text-[10px] font-extrabold uppercase tracking-[0.13em] text-[#829087]">
                     Drop-off point
                   </p>
                   <p className="mt-1.5 text-sm font-semibold text-[#294740]">{dropPoint.name}</p>
-                  <p className="mt-1 text-xs text-[#718078]">{dropPoint.address}</p>
                 </div>
               </div>
 

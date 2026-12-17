@@ -5,32 +5,31 @@ export type VehicleRow = {
 }
 
 export type SeatLayoutRow = {
+  name: string
   seat_count: number
   seat_rows: unknown
+  vehicle_image_path: string | null
+  seat_layout_image_path: string | null
 }
 
 export type TripRow = {
   id: string
   vehicle_id: string
-  departs_at: string | null
   operating_days: number[] | null
   time_zone: string
 }
 
 export type TripStopRow = {
+  id: string
   stop_order: number
   location_id: string
+  location: { name: string }
 }
 
 export type LocationPointOption = {
   id: string
   point_type: 'pickup' | 'dropoff' | 'both'
   name: string
-  address: string | null
-  landmark: string | null
-  instructions: string | null
-  latitude: number | null
-  longitude: number | null
 }
 
 export type BookingSeatRow = {
@@ -51,11 +50,16 @@ export type SeatStatus = {
 export type VehicleSeatLayout = {
   trip_id: string
   vehicle_id: string
+  vehicle_name: string
   plate_no: string
   seat_count: number
   seat_rows: unknown
-  from_stop_order: number
-  to_stop_order: number
+  vehicle_image_url: string | null
+  seat_layout_image_url: string | null
+  from_stop_id: string
+  to_stop_id: string
+  origin_name: string
+  destination_name: string
   seats: SeatStatus[]
   pickup_points: LocationPointOption[]
   dropoff_points: LocationPointOption[]

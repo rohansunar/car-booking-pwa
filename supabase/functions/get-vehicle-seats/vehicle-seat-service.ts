@@ -13,6 +13,8 @@ import type {
   VehicleSeatLayoutReader,
 } from './types.ts'
 
+const VEHICLE_LAYOUT_IMAGE_BUCKET = 'vehicle-layout-images'
+
 async function findVehicle(db: any, vehicleId: string): Promise<VehicleRow | null> {
   const { data, error } = await db.from('vehicles').select('id,plate_no,seat_count').eq('id', vehicleId).maybeSingle()
   if (error) throw error
@@ -22,7 +24,7 @@ async function findVehicle(db: any, vehicleId: string): Promise<VehicleRow | nul
 async function findTrip(db: any, vehicleId: string, tripId: string): Promise<TripRow | null> {
   const { data, error } = await db
     .from('trips')
-    .select('id,vehicle_id,departs_at,operating_days,time_zone')
+    .select('id,vehicle_id,operating_days,time_zone')
     .eq('id', tripId)
     .eq('vehicle_id', vehicleId)
     .maybeSingle()
@@ -30,10 +32,23 @@ async function findTrip(db: any, vehicleId: string, tripId: string): Promise<Tri
   return data
 }
 
+async function findOneTimeTripDate(db: any, tripId: string, timeZone: string): Promise<string | null> {
+  const { data, error } = await db
+    .from('trip_stops')
+    .select('arrives_at,departs_at')
+    .eq('trip_id', tripId)
+    .order('stop_order')
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  const departure = data?.departs_at ?? data?.arrives_at
+  return departure ? dateInTimeZone(departure, timeZone) : null
+}
+
 async function findSeatLayout(db: any, seatCount: number): Promise<SeatLayoutRow | null> {
   const { data, error } = await db
     .from('vehicle_layouts')
-    .select('seat_count,seat_rows')
+    .select('name,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path')
     .eq('seat_count', seatCount)
     .maybeSingle()
   if (error) throw error
@@ -43,7 +58,7 @@ async function findSeatLayout(db: any, seatCount: number): Promise<SeatLayoutRow
 async function loadTripRangeRows(db: any, tripId: string, from: number, to: number, serviceDate: string) {
   const stopsQuery = db
     .from('trip_stops')
-    .select('stop_order,location_id')
+    .select('id,stop_order,location_id,location:locations!trip_stops_location_id_fkey(name)')
     .eq('trip_id', tripId)
     .gte('stop_order', from)
     .lte('stop_order', to)
@@ -81,7 +96,7 @@ async function loadLocationPoints(
 ): Promise<{ pickup: LocationPointOption[]; dropoff: LocationPointOption[] }> {
   const { data, error } = await db
     .from('location_points')
-    .select('id,location_id,point_type,name,address,landmark,instructions,latitude,longitude')
+    .select('id,location_id,point_type,name')
     .in('location_id', [...new Set([fromLocationId, toLocationId])])
     .eq('is_active', true)
     .order('display_order')
@@ -92,11 +107,6 @@ async function loadLocationPoints(
     id: row.id,
     point_type: row.point_type,
     name: row.name,
-    address: row.address,
-    landmark: row.landmark,
-    instructions: row.instructions,
-    latitude: row.latitude === null ? null : Number(row.latitude),
-    longitude: row.longitude === null ? null : Number(row.longitude),
   })
   const rows = data ?? []
   return {
@@ -135,22 +145,28 @@ function isCompleteStopRange(stops: TripStopRow[], from: number, to: number): bo
 function createVehicleSeatLayout(
   vehicle: VehicleRow,
   tripId: string,
-  from: number,
-  to: number,
+  origin: TripStopRow,
+  destination: TripStopRow,
   layout: SeatLayoutRow,
   bookings: BookingSeatRow[],
   fares: FareRow[],
   pickupPoints: LocationPointOption[],
   dropoffPoints: LocationPointOption[],
+  imageUrls: { vehicle: string | null; seat: string | null },
 ): VehicleSeatLayout {
   return {
     trip_id: tripId,
     vehicle_id: vehicle.id,
+    vehicle_name: layout.name,
     plate_no: vehicle.plate_no,
     seat_count: layout.seat_count,
     seat_rows: layout.seat_rows,
-    from_stop_order: from,
-    to_stop_order: to,
+    vehicle_image_url: imageUrls.vehicle,
+    seat_layout_image_url: imageUrls.seat,
+    from_stop_id: origin.id,
+    to_stop_id: destination.id,
+    origin_name: origin.location.name,
+    destination_name: destination.location.name,
     seats: buildConsolidatedSeatStatuses(layout.seat_rows, bookings, fares),
     pickup_points: pickupPoints,
     dropoff_points: dropoffPoints,
@@ -170,7 +186,7 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     const [vehicle, trip] = await Promise.all([findVehicle(this.db, vehicleId), findTrip(this.db, vehicleId, tripId)])
     if (!vehicle || !trip) return null
     if (trip.operating_days === null) {
-      if (!trip.departs_at || dateInTimeZone(trip.departs_at, trip.time_zone) !== serviceDate) return null
+      if (await findOneTimeTripDate(this.db, tripId, trip.time_zone) !== serviceDate) return null
     } else if (!isOperatingOnDate(trip, serviceDate)) return null
     const layout = await findSeatLayout(this.db, vehicle.seat_count)
     if (!layout) return null
@@ -180,6 +196,26 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     const destination = stops.find((stop) => stop.stop_order === to)
     if (!origin || !destination) return null
     const points = await loadLocationPoints(this.db, origin.location_id, destination.location_id)
-    return createVehicleSeatLayout(vehicle, tripId, from, to, layout, bookings, fares, points.pickup, points.dropoff)
+    const storage = this.db.storage.from(VEHICLE_LAYOUT_IMAGE_BUCKET)
+    const imageUrls = {
+      vehicle: layout.vehicle_image_path
+        ? storage.getPublicUrl(layout.vehicle_image_path).data.publicUrl
+        : null,
+      seat: layout.seat_layout_image_path
+        ? storage.getPublicUrl(layout.seat_layout_image_path).data.publicUrl
+        : null,
+    }
+    return createVehicleSeatLayout(
+      vehicle,
+      tripId,
+      origin,
+      destination,
+      layout,
+      bookings,
+      fares,
+      points.pickup,
+      points.dropoff,
+      imageUrls,
+    )
   }
 }

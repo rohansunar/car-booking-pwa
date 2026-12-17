@@ -2,9 +2,11 @@
 -- types.sql
 -- Database enum types.
 create type operator_status as enum ('pending','approved','suspended');
+create type vehicle_status  as enum ('draft','pending','approved','active','suspended');
 create type active_status   as enum ('pending','active','disabled');
 create type booking_status  as enum ('pending','confirmed','cancelled');
 create type booking_channel as enum ('customer','agent','operator_staff');
+create type payment_status as enum ('not_submitted','submitted','verified','rejected');
 
 
 -- tables/01_profiles.sql
@@ -73,7 +75,7 @@ create table public.platform_members (
 -- Table: public.operators
 create table public.operators (
   id         uuid primary key default gen_random_uuid(),
-  name       text not null,
+  upi_id     text,
   owner_id   uuid not null references public.profiles(id),
   status     operator_status not null default 'pending',
   created_at timestamptz not null default now()
@@ -144,6 +146,7 @@ create table public.vehicles (
   id          uuid primary key default gen_random_uuid(),
   operator_id uuid not null references public.operators(id) on delete cascade,
   plate_no    text not null,
+  status      vehicle_status not null default 'draft',
   seat_count  int  not null references public.vehicle_layouts(seat_count),
   vehicle_layout_id uuid not null,
   foreign key (vehicle_layout_id, seat_count) references public.vehicle_layouts(id, seat_count),
@@ -158,17 +161,14 @@ create table public.trips (
   operator_id    uuid not null references public.operators(id) on delete cascade,
   vehicle_id     uuid not null references public.vehicles(id),
   driver_user_id uuid references public.profiles(id),
-  departs_at     timestamptz,
-  arrives_at     timestamptz,
   operating_days smallint[],
   time_zone     text not null default 'Asia/Kolkata',
   status         text not null default 'scheduled' check (status in ('draft','scheduled','completed','cancelled')),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
   check (
-    (operating_days is null and departs_at is not null and arrives_at is not null
-      and arrives_at > departs_at)
-    or (operating_days is not null and cardinality(operating_days) > 0
-      and operating_days <@ array[1,2,3,4,5,6,7]::smallint[]
-      and departs_at is null and arrives_at is null)
+    operating_days is null or (cardinality(operating_days) > 0
+      and operating_days <@ array[1,2,3,4,5,6,7]::smallint[])
   )
 );
 
@@ -178,9 +178,8 @@ create table public.trips (
 create table public.locations (
   id         uuid primary key default gen_random_uuid(),
   name       text not null,
-  city       text not null,
   created_at timestamptz not null default now(),
-  unique (name, city)
+  unique (name)
 );
 
 
@@ -197,8 +196,29 @@ create table public.trip_stops (
   departs_time  time,
   unique (trip_id, stop_order),
   unique (trip_id, id),
-  check (arrives_at is null or departs_at is null or departs_at >= arrives_at)
+  check (
+    ((arrives_at is not null and departs_at is not null and departs_at >= arrives_at)
+      or (arrives_time is not null or departs_time is not null))
+  )
 );
+
+
+-- tables/14c_location_points.sql
+-- Specific pickup and drop-off places within a broader route location.
+create table public.location_points (
+  id            uuid primary key default gen_random_uuid(),
+  location_id   uuid not null references public.locations(id) on delete restrict,
+  point_type    text not null check (point_type in ('pickup', 'dropoff', 'both')),
+  name          text not null check (length(trim(name)) > 0),
+  is_active     boolean not null default true,
+  display_order int not null default 0,
+  created_at    timestamptz not null default now(),
+  unique (location_id, point_type, name)
+);
+
+create index location_points_active_by_location
+  on public.location_points (location_id, point_type, display_order, name)
+  where is_active;
 
 
 -- tables/14d_trip_seat_fares.sql
@@ -218,12 +238,17 @@ create table public.trip_seat_fares (
 
 -- tables/15_bookings.sql
 -- Table: public.bookings
+create sequence public.booking_number_seq;
+
 create table public.bookings (
   id              uuid primary key default gen_random_uuid(),
+  booking_number  bigint not null unique default nextval('public.booking_number_seq'),
   trip_id         uuid not null references public.trips(id),
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
   end_stop_id     uuid not null,
+  pickup_point_id uuid references public.location_points(id) on delete restrict,
+  dropoff_point_id uuid references public.location_points(id) on delete restrict,
   service_date    date not null,
   booked_by       uuid references public.profiles(id),            -- null for guest bookings
   customer_id     uuid not null references public.customers(id),
@@ -232,8 +257,7 @@ create table public.bookings (
   status          booking_status not null default 'pending',
   total_amount    numeric(10,2) not null check (total_amount >= 0),
   upi_transaction_id text unique,
-  payment_status text not null default 'not_submitted'
-    check (payment_status in ('not_submitted','submitted','verified','rejected')),
+  payment_status payment_status not null default 'not_submitted',
   expires_at      timestamptz,                                    -- pending holds expire
   created_at      timestamptz not null default now(),
   unique (id, trip_id),
@@ -244,6 +268,9 @@ create table public.bookings (
   check ((payment_status = 'not_submitted' and upi_transaction_id is null)
       or (payment_status <> 'not_submitted' and upi_transaction_id is not null))
 );
+
+alter sequence public.booking_number_seq
+  owned by public.bookings.booking_number;
 
 
 -- tables/16_booking_seats.sql
@@ -283,17 +310,13 @@ with (security_invoker = true) as
 select
   t.id as trip_id,
   t.operator_id,
-  operator_row.name as operator_name,
+  owner_profile.full_name as operator_name,
   t.vehicle_id,
-  vehicle.plate_no as vehicle_name,
+  layout.name as vehicle_name,
   vehicle.plate_no,
   vehicle.seat_count as vehicle_seat_count,
   pickup_location.name as trip_origin,
-  pickup_location.city as pickup_city,
   dropoff_location.name as trip_destination,
-  dropoff_location.city as dropoff_city,
-  t.departs_at,
-  t.arrives_at,
   (select coalesce(first_stop.departs_time, first_stop.arrives_time)
      from public.trip_stops first_stop where first_stop.trip_id = t.id
      order by first_stop.stop_order limit 1) as first_stop_time,
@@ -314,12 +337,15 @@ select
   dropoff.departs_time as dropoff_departs_time
 from public.trips t
 join public.operators operator_row on operator_row.id = t.operator_id
+join public.profiles owner_profile on owner_profile.id = operator_row.owner_id
 join public.vehicles vehicle on vehicle.id = t.vehicle_id
+join public.vehicle_layouts layout on layout.id = vehicle.vehicle_layout_id
 join public.trip_stops pickup on pickup.trip_id = t.id
 join public.locations pickup_location on pickup_location.id = pickup.location_id
 join public.trip_stops dropoff on dropoff.trip_id = t.id
 join public.locations dropoff_location on dropoff_location.id = dropoff.location_id
 where t.status = 'scheduled'
+  and vehicle.status = 'active'
   and dropoff.stop_order > pickup.stop_order
   and (
     select count(*)
@@ -338,6 +364,7 @@ grant select on public.search_route_stop_pairs to service_role;
 grant select on
   public.trips,
   public.operators,
+  public.profiles,
   public.vehicles,
   public.trip_stops,
   public.locations,
@@ -348,7 +375,9 @@ to service_role;
 
 
 -- search_route_available_seats.sql
--- Count usable seats that are not reserved across any segment in the requested stop range.
+-- Count available (unreserved) seats for a trip segment.
+-- Counts all usable seats (excluding driver seat 'D') that have no active booking
+-- across any segment in the requested stop range.
 create or replace function public.search_route_available_seats(
   p_trip_id uuid,
   p_service_date date,
@@ -388,8 +417,8 @@ grant execute on function public.search_route_available_seats(uuid, date, intege
 
 
 -- search_available_routes.sql
--- RPC flow: match requested stops, select the requested service date,
--- count segment availability, then return the public result fields.
+-- Search for available carpool routes between two locations on a specific travel date.
+-- Matches pickup/dropoff stop pairs, verifies seat availability, and returns future trips.
 create or replace function public.search_available_routes(
   p_from text,
   p_to text,
@@ -416,70 +445,109 @@ returns table (
 )
 language sql stable security invoker set search_path = public as $$
   with
-  -- Match the requested names/cities and resolve local stop times for this date.
+  -- Match stops by name and compute departure/arrival times in the trip's timezone.
   route_options as (
-    select pair.*,
-           coalesce(pair.departs_at,
-             (p_travel_date + pair.first_stop_time) at time zone pair.time_zone) as trip_departs_at,
-           coalesce(pair.arrives_at,
-             (p_travel_date + pair.last_stop_time) at time zone pair.time_zone) as trip_arrives_at,
-           case when pair.operating_days is null
-             then (pair.departs_at at time zone pair.time_zone)::date
-             else p_travel_date
-           end as service_date,
-           coalesce(pair.pickup_departs_at, pair.pickup_arrives_at,
-             (p_travel_date + coalesce(pair.pickup_departs_time, pair.pickup_arrives_time))
-               at time zone pair.time_zone, pair.departs_at) as pickup_at,
-           coalesce(pair.dropoff_arrives_at, pair.dropoff_departs_at,
-             (p_travel_date + coalesce(pair.dropoff_arrives_time, pair.dropoff_departs_time))
-               at time zone pair.time_zone, pair.arrives_at) as dropoff_at
+    select
+      pair.trip_id,
+      pair.operator_id,
+      pair.operator_name,
+      pair.vehicle_id,
+      pair.vehicle_name,
+      pair.plate_no,
+      pair.vehicle_seat_count,
+      pair.trip_origin,
+      pair.trip_destination,
+      pair.operating_days,
+      pair.pickup_order,
+      pair.dropoff_order,
+      (p_travel_date + pair.first_stop_time) at time zone pair.time_zone as trip_departs_at,
+      (p_travel_date + pair.last_stop_time) at time zone pair.time_zone as trip_arrives_at,
+      p_travel_date as service_date,
+      coalesce(
+        pair.pickup_departs_at,
+        pair.pickup_arrives_at,
+        (p_travel_date + coalesce(pair.pickup_departs_time, pair.pickup_arrives_time)) at time zone pair.time_zone
+      ) as pickup_at,
+      coalesce(
+        pair.dropoff_arrives_at,
+        pair.dropoff_departs_at,
+        (p_travel_date + coalesce(pair.dropoff_arrives_time, pair.dropoff_departs_time)) at time zone pair.time_zone
+      ) as dropoff_at
     from public.search_route_stop_pairs pair
-    where (lower(pair.trip_origin) = lower(trim(p_from))
-        or lower(pair.pickup_city) = lower(trim(p_from)))
-      and (lower(pair.trip_destination) = lower(trim(p_to))
-        or lower(pair.dropoff_city) = lower(trim(p_to)))
+    where lower(pair.trip_origin) = lower(trim(p_from))
+      and lower(pair.trip_destination) = lower(trim(p_to))
   ),
-  -- Keep future departures that operate on the requested local calendar date.
+  -- Filter for future, valid routes operating on the requested date.
   scheduled_routes as (
-    select route.*
+    select
+      route.trip_id,
+      route.operator_id,
+      route.operator_name,
+      route.vehicle_id,
+      route.vehicle_name,
+      route.plate_no,
+      route.vehicle_seat_count,
+      route.trip_origin,
+      route.trip_destination,
+      route.operating_days,
+      route.pickup_order,
+      route.dropoff_order,
+      route.trip_departs_at,
+      route.trip_arrives_at,
+      route.service_date,
+      route.pickup_at,
+      route.dropoff_at
     from route_options route
-    where (route.pickup_at at time zone p_time_zone)::date = p_travel_date
+    where route.pickup_at is not null
+      and route.trip_departs_at is not null
+      and route.trip_arrives_at is not null
+      and (route.pickup_at at time zone p_time_zone)::date = p_travel_date
       and route.pickup_at > now()
-      and (
-        (route.operating_days is null and route.trip_departs_at is not null
-          and route.trip_arrives_at is not null)
-        or (route.operating_days is not null
-          and extract(isodow from p_travel_date)::smallint = any(route.operating_days))
-      )
+      and (route.operating_days is null or extract(isodow from p_travel_date)::smallint = any(route.operating_days))
   ),
-  -- Delegate seat counting so its reservation rules can be debugged independently.
+  -- Count available seats for each route segment.
   route_inventory as (
-    select route.*,
-           public.search_route_available_seats(
-             route.trip_id,
-             route.service_date,
-             route.vehicle_seat_count,
-             route.pickup_order,
-             route.dropoff_order
-           ) as available_seat_count
+    select
+      route.trip_id,
+      route.operator_id,
+      route.operator_name,
+      route.vehicle_id,
+      route.vehicle_name,
+      route.plate_no,
+      route.trip_origin,
+      route.trip_destination,
+      route.trip_departs_at,
+      route.trip_arrives_at,
+      route.pickup_order,
+      route.dropoff_order,
+      route.service_date,
+      route.pickup_at,
+      route.dropoff_at,
+      public.search_route_available_seats(
+        route.trip_id,
+        route.service_date,
+        route.vehicle_seat_count,
+        route.pickup_order,
+        route.dropoff_order
+      ) as available_seat_count
     from scheduled_routes route
   )
-  -- Return the matched segment endpoints and the travel time between them.
-  select route.trip_id,
-         route.operator_id,
-         route.operator_name,
-         route.vehicle_id,
-         route.vehicle_name,
-         route.plate_no,
-         route.trip_origin,
-         route.trip_destination,
-         route.trip_departs_at,
-         route.trip_arrives_at,
-         route.pickup_order as from_stop_order,
-         route.dropoff_order as to_stop_order,
-         route.service_date as travel_date,
-         ceil(extract(epoch from (route.dropoff_at - route.pickup_at)) / 60)::integer as travel_time_minutes,
-         route.available_seat_count
+  select
+    route.trip_id,
+    route.operator_id,
+    route.operator_name,
+    route.vehicle_id,
+    route.vehicle_name,
+    route.plate_no,
+    route.trip_origin,
+    route.trip_destination,
+    route.trip_departs_at,
+    route.trip_arrives_at,
+    route.pickup_order as from_stop_order,
+    route.dropoff_order as to_stop_order,
+    route.service_date as travel_date,
+    ceil(extract(epoch from (route.dropoff_at - route.pickup_at)) / 60)::integer as travel_time_minutes,
+    route.available_seat_count
   from route_inventory route
   where route.available_seat_count >= p_min_seats
   order by route.pickup_at, route.trip_id;
@@ -502,7 +570,6 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   owner_role_id uuid;
   v_operator_id uuid;
-  operator_name text;
 begin
   insert into public.profiles (id, full_name, avatar_url, phone)
   values (p_user_id, p_metadata->>'full_name', p_metadata->>'avatar_url', p_metadata->>'phone')
@@ -521,10 +588,8 @@ begin
   order by o.created_at, o.id limit 1;
 
   if v_operator_id is null then
-    operator_name := coalesce(nullif(p_metadata->>'operator_name', ''),
-      nullif(p_metadata->>'full_name', '') || '''s Operator', 'New Operator');
-    insert into public.operators (name, owner_id)
-    values (operator_name, p_user_id) returning id into v_operator_id;
+    insert into public.operators (owner_id)
+    values (p_user_id) returning id into v_operator_id;
   end if;
 
   insert into public.operator_members (operator_id, user_id, role_id, status)
@@ -619,9 +684,8 @@ alter table public.agent_grants
 
 create index trip_stops_location_id_idx on public.trip_stops (location_id);
 create index locations_name_lower_idx on public.locations (lower(name));
-create index locations_city_lower_idx on public.locations (lower(city));
-create index trips_status_departure_idx on public.trips (status, departs_at);
-create index on public.trips (operator_id, departs_at);
+create index trips_status_idx on public.trips (status);
+create index trips_operator_id_idx on public.trips (operator_id);
 create index on public.trips (driver_user_id);
 
 create index on public.bookings (trip_id);
@@ -679,6 +743,7 @@ alter table agent_grants      enable row level security;
 alter table vehicles          enable row level security;
 alter table trips             enable row level security;
 alter table locations          enable row level security;
+alter table location_points    enable row level security;
 alter table trip_stops        enable row level security;
 alter table trip_seat_fares   enable row level security;
 alter table bookings          enable row level security;
@@ -705,8 +770,6 @@ create policy operators_select on operators for select to authenticated
          or is_operator_member(id) or has_platform_perm('operators.review'));
 create policy operators_update on operators for update to authenticated
   using (has_operator_perm(id, 'operator.manage')) with check (has_operator_perm(id, 'operator.manage'));
-revoke update on public.operators from authenticated;
-grant  update (name) on public.operators to authenticated;
 
 create policy op_members_select on operator_members for select to authenticated
   using (user_id = (select auth.uid()) or has_operator_perm(operator_id, 'staff.view'));
@@ -817,15 +880,11 @@ begin
     where t.vehicle_id = p_new.vehicle_id and t.id <> p_new.id and t.status in ('draft', 'scheduled')
       and case
         when p_new.operating_days is null and t.operating_days is null
-          then t.departs_at = p_new.departs_at
+          then trip_departure_time(t.id) is not distinct from v_time
         when p_new.operating_days is not null and t.operating_days is not null
           then t.time_zone = p_new.time_zone and t.operating_days && p_new.operating_days
             and trip_departure_time(t.id) is not distinct from v_time
-        when p_new.operating_days is null
-          then (p_new.departs_at at time zone t.time_zone)::time = trip_departure_time(t.id)
-            and extract(isodow from p_new.departs_at at time zone t.time_zone)::smallint = any(t.operating_days)
-        else (t.departs_at at time zone p_new.time_zone)::time = v_time
-          and extract(isodow from t.departs_at at time zone p_new.time_zone)::smallint = any(p_new.operating_days)
+        else false
       end
   ) then
     raise exception 'duplicate trip for this vehicle' using errcode = '23505';
@@ -838,8 +897,8 @@ begin
   if new.status not in ('draft', 'scheduled') then return new; end if;
   -- Leave edits that keep the schedule alone.
   if tg_op = 'UPDATE' and old.status in ('draft', 'scheduled')
-     and (old.vehicle_id, old.departs_at, old.operating_days, old.time_zone)
-       is not distinct from (new.vehicle_id, new.departs_at, new.operating_days, new.time_zone) then
+     and (old.vehicle_id, old.operating_days, old.time_zone)
+       is not distinct from (new.vehicle_id, new.operating_days, new.time_zone) then
     return new;
   end if;
   perform assert_trip_not_duplicate(new);
@@ -868,8 +927,22 @@ from public, anon, authenticated;
 
 drop trigger if exists trips_prevent_duplicate on public.trips;
 create trigger trips_prevent_duplicate
-  before insert or update of vehicle_id, departs_at, operating_days, time_zone, status
+  before insert or update of vehicle_id, operating_days, time_zone, status
   on public.trips for each row execute function public.prevent_duplicate_trip();
+
+create or replace function public.set_trips_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create trigger trips_set_updated_at
+  before update on public.trips
+  for each row execute function public.set_trips_updated_at();
 
 drop trigger if exists trip_stops_prevent_duplicate on public.trip_stops;
 create trigger trip_stops_prevent_duplicate
@@ -877,10 +950,10 @@ create trigger trip_stops_prevent_duplicate
   on public.trip_stops for each row execute function public.prevent_duplicate_trip_departure();
 
 create function public.trip_pickup_points(p_trip uuid)
-returns table (stop_id uuid, stop_order int, name text, city text,
+returns table (stop_id uuid, stop_order int, name text,
                arrives_at timestamptz, departs_at timestamptz)
 language sql stable security definer set search_path = public as $$
-  select s.id, s.stop_order, l.name, l.city, s.arrives_at, s.departs_at
+  select s.id, s.stop_order, l.name, s.arrives_at, s.departs_at
   from trips t
   join trip_stops s on s.trip_id = t.id
   join locations l on l.id = s.location_id
@@ -895,10 +968,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 create function public.trip_drop_points(p_trip uuid, p_pickup_stop uuid)
-returns table (stop_id uuid, stop_order int, name text, city text,
+returns table (stop_id uuid, stop_order int, name text,
                arrives_at timestamptz, departs_at timestamptz)
 language sql stable security definer set search_path = public as $$
-  select drop_stop.id, drop_stop.stop_order, l.name, l.city,
+  select drop_stop.id, drop_stop.stop_order, l.name,
          drop_stop.arrives_at, drop_stop.departs_at
   from trips t
   join trip_stops pickup on pickup.trip_id = t.id and pickup.id = p_pickup_stop
@@ -1000,20 +1073,15 @@ begin
 
   select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
-  v_service_date := coalesce(p_service_date, (v_trip.departs_at at time zone v_trip.time_zone)::date);
-  if v_service_date is null then raise exception 'service date is required for recurring trips'; end if;
-  if v_trip.operating_days is null then
-    if p_service_date is not null and v_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
-      raise exception 'service date does not match this trip';
-    end if;
-    v_departure_at := v_trip.departs_at;
-  else
-    if not (extract(isodow from v_service_date)::smallint = any(v_trip.operating_days)) then
+  if p_service_date is null then raise exception 'service date is required'; end if;
+  if v_trip.operating_days is not null then
+    if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    select (v_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
-      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
+  v_service_date := p_service_date;
+  select (v_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+    into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops
@@ -1142,18 +1210,13 @@ begin
   select * into v_trip from trips where id = p_trip for update;
   if not found or v_trip.status <> 'scheduled' then raise exception 'trip not bookable'; end if;
   if p_service_date is null then raise exception 'service date is required'; end if;
-  if v_trip.operating_days is null then
-    if p_service_date <> (v_trip.departs_at at time zone v_trip.time_zone)::date then
-      raise exception 'service date does not match this trip';
-    end if;
-    v_departure_at := v_trip.departs_at;
-  else
+  if v_trip.operating_days is not null then
     if not (extract(isodow from p_service_date)::smallint = any(v_trip.operating_days)) then
       raise exception 'trip does not operate on the selected date';
     end if;
-    select (p_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
-      into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   end if;
+  select (p_service_date + coalesce(departs_time, arrives_time)) at time zone v_trip.time_zone
+    into v_departure_at from trip_stops where trip_id = p_trip and id = p_from_stop;
   if v_departure_at is null or v_departure_at <= now() then raise exception 'trip not bookable'; end if;
 
   select stop_order into v_from_order from trip_stops where trip_id = p_trip and id = p_from_stop;
@@ -1250,3 +1313,147 @@ end $$;
 
 revoke all on function public.submit_guest_booking_payment(uuid,text) from public, anon, authenticated;
 grant execute on function public.submit_guest_booking_payment(uuid,text) to service_role;
+
+create function public.assert_booking_location_points(
+  p_trip uuid,
+  p_from_stop uuid,
+  p_to_stop uuid,
+  p_pickup_point uuid,
+  p_dropoff_point uuid
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_from_location uuid;
+  v_to_location uuid;
+  v_point_location uuid;
+  v_point_type text;
+  v_point_active boolean;
+begin
+  select from_stop.location_id, to_stop.location_id
+    into v_from_location, v_to_location
+  from trip_stops from_stop
+  join trip_stops to_stop on to_stop.trip_id = from_stop.trip_id
+  where from_stop.trip_id = p_trip
+    and from_stop.id = p_from_stop
+    and to_stop.id = p_to_stop;
+  if not found then raise exception 'invalid pickup or drop-off stop'; end if;
+
+  select location_id, point_type, is_active
+    into v_point_location, v_point_type, v_point_active
+  from location_points where id = p_pickup_point;
+  if not found or not v_point_active or v_point_location <> v_from_location
+     or v_point_type not in ('pickup', 'both') then
+    raise exception 'invalid pickup point for selected origin';
+  end if;
+
+  select location_id, point_type, is_active
+    into v_point_location, v_point_type, v_point_active
+  from location_points where id = p_dropoff_point;
+  if not found or not v_point_active or v_point_location <> v_to_location
+     or v_point_type not in ('dropoff', 'both') then
+    raise exception 'invalid drop-off point for selected destination';
+  end if;
+end $$;
+
+create function public.validate_booking_location_points()
+returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.pickup_point_id is null and new.dropoff_point_id is null then
+    return new;
+  end if;
+  if new.pickup_point_id is null or new.dropoff_point_id is null then
+    raise exception 'pickup and drop-off points are both required';
+  end if;
+  perform public.assert_booking_location_points(
+    new.trip_id,
+    new.start_stop_id,
+    new.end_stop_id,
+    new.pickup_point_id,
+    new.dropoff_point_id
+  );
+  return new;
+end $$;
+
+drop trigger if exists bookings_validate_location_points on public.bookings;
+create trigger bookings_validate_location_points
+  before insert or update of trip_id, start_stop_id, end_stop_id,
+    pickup_point_id, dropoff_point_id
+  on public.bookings
+  for each row execute function public.validate_booking_location_points();
+
+create function public.book_guest_seats_with_points(
+  p_trip uuid,
+  p_from_stop uuid,
+  p_to_stop uuid,
+  p_seats text[],
+  p_pickup_point_id uuid,
+  p_dropoff_point_id uuid,
+  p_customer_name text,
+  p_customer_phone text,
+  p_customer_email text,
+  p_service_date date
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_booking_id uuid;
+begin
+  perform public.assert_booking_location_points(
+    p_trip, p_from_stop, p_to_stop, p_pickup_point_id, p_dropoff_point_id
+  );
+  v_booking_id := public.book_guest_seats(
+    p_trip, p_from_stop, p_to_stop, p_seats,
+    p_customer_name, p_customer_phone, p_customer_email, p_service_date
+  );
+  update public.bookings
+  set pickup_point_id = p_pickup_point_id,
+      dropoff_point_id = p_dropoff_point_id
+  where id = v_booking_id;
+  return v_booking_id;
+end $$;
+
+create function public.book_seats_with_points(
+  p_trip uuid,
+  p_from_stop uuid,
+  p_to_stop uuid,
+  p_seats text[],
+  p_pickup_point_id uuid,
+  p_dropoff_point_id uuid,
+  p_passenger_name text,
+  p_passenger_phone text,
+  p_service_date date
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_booking_id uuid;
+begin
+  perform public.assert_booking_location_points(
+    p_trip, p_from_stop, p_to_stop, p_pickup_point_id, p_dropoff_point_id
+  );
+  v_booking_id := public.book_seats(
+    p_trip, p_from_stop, p_to_stop, p_seats,
+    p_passenger_name, p_passenger_phone, p_service_date
+  );
+  update public.bookings
+  set pickup_point_id = p_pickup_point_id,
+      dropoff_point_id = p_dropoff_point_id
+  where id = v_booking_id;
+  return v_booking_id;
+end $$;
+
+revoke all on function public.assert_booking_location_points(uuid,uuid,uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function public.validate_booking_location_points()
+  from public, anon, authenticated, service_role;
+revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date)
+  from public, anon, authenticated, service_role;
+revoke all on function public.book_seats(uuid,uuid,uuid,text[],text,text,date)
+  from public, anon, authenticated, service_role;
+revoke all on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,text,date)
+  from public, anon, authenticated, service_role;
+revoke all on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,date)
+  from public, anon, authenticated, service_role;
+grant execute on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,text,date)
+  to service_role;
+grant execute on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,date)
+  to authenticated;

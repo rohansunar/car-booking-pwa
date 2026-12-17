@@ -6,15 +6,11 @@ select
   t.operator_id,
   owner_profile.full_name as operator_name,
   t.vehicle_id,
-  vehicle.plate_no as vehicle_name,
+  layout.name as vehicle_name,
   vehicle.plate_no,
   vehicle.seat_count as vehicle_seat_count,
   pickup_location.name as trip_origin,
-  pickup_location.city as pickup_city,
   dropoff_location.name as trip_destination,
-  dropoff_location.city as dropoff_city,
-  t.departs_at,
-  t.arrives_at,
   (select coalesce(first_stop.departs_time, first_stop.arrives_time)
      from public.trip_stops first_stop where first_stop.trip_id = t.id
      order by first_stop.stop_order limit 1) as first_stop_time,
@@ -37,6 +33,7 @@ from public.trips t
 join public.operators operator_row on operator_row.id = t.operator_id
 join public.profiles owner_profile on owner_profile.id = operator_row.owner_id
 join public.vehicles vehicle on vehicle.id = t.vehicle_id
+join public.vehicle_layouts layout on layout.id = vehicle.vehicle_layout_id
 join public.trip_stops pickup on pickup.trip_id = t.id
 join public.locations pickup_location on pickup_location.id = pickup.location_id
 join public.trip_stops dropoff on dropoff.trip_id = t.id

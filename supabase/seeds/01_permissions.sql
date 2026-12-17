@@ -11,6 +11,7 @@ insert into permissions (key, scope, description) values
  ('vehicles.manage','operator','Manage vehicles'),
  ('trips.manage','operator','Create / edit trips'),
  ('bookings.view','operator','View operator bookings'),
+ ('bookings.payment_review','operator','Confirm or reject submitted booking payments'),
  ('bookings.create','operator','Create bookings on behalf of passengers'),
  ('bookings.cancel','operator','Cancel bookings'),
  ('drivers.manage','operator','Manage drivers'),

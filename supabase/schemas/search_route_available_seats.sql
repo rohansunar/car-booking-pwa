@@ -1,4 +1,6 @@
--- Count usable seats that are not reserved across any segment in the requested stop range.
+-- Count available (unreserved) seats for a trip segment.
+-- Counts all usable seats (excluding driver seat 'D') that have no active booking
+-- across any segment in the requested stop range.
 create or replace function public.search_route_available_seats(
   p_trip_id uuid,
   p_service_date date,

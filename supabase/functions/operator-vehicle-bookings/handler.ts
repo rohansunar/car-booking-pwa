@@ -1,6 +1,6 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
-import type { OperatorVehicleBookingStore } from "./types.ts";
+import type { OperatorVehicleBookingStore, PaymentDecision } from "./types.ts";
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: corsHeaders });
@@ -12,7 +12,8 @@ export async function handleOperatorVehicleBookings(
 ): Promise<Response> {
   if (request.method === "OPTIONS")
     return new Response(null, { headers: corsHeaders });
-  if (request.method !== "GET") return json({ error: "Use GET." }, 405);
+  if (request.method !== "GET" && request.method !== "PATCH")
+    return json({ error: "Use GET or PATCH." }, 405);
   const url = new URL(request.url);
   const token = request.headers
     .get("authorization")
@@ -21,12 +22,23 @@ export async function handleOperatorVehicleBookings(
 
   const vehicleId = url.searchParams.get("vehicle_id");
   const bookingId = url.searchParams.get("booking_id");
+  const reviewBody = request.method === "PATCH" ? await readBody(request) : null;
+  const decision = reviewBody?.payment_decision;
   if (!isUuid(vehicleId))
     return json({ error: "Provide a valid vehicle_id." }, 400);
   if (bookingId !== null && !isUuid(bookingId))
     return json({ error: "Provide a valid booking_id." }, 400);
-  const pagination = bookingId ? null : parsePagination(url);
-  if (!bookingId && !pagination)
+  if (request.method === "PATCH" && !isUuid(bookingId))
+    return json({ error: "Provide a valid booking_id." }, 400);
+  if (request.method === "PATCH" && !reviewBody)
+    return json({ error: "Request body must be valid JSON." }, 400);
+  if (request.method === "PATCH" && decision !== "confirm" && decision !== "reject")
+    return json(
+      { error: "payment_decision must be confirm or reject." },
+      400,
+    );
+  const pagination = request.method === "GET" && !bookingId ? parsePagination(url) : null;
+  if (request.method === "GET" && !bookingId && !pagination)
     return json(
       {
         error: "limit must be 1–100 and offset must be a non-negative integer.",
@@ -40,6 +52,40 @@ export async function handleOperatorVehicleBookings(
       return json({ error: "A valid bearer token is required." }, 401);
     const operatorId = await store.getVehicleOperatorId(vehicleId);
     if (!operatorId) return json({ error: "Vehicle not found." }, 404);
+    if (request.method === "PATCH") {
+      if (!(await store.authorizePaymentReview(userId, operatorId)))
+        return json(
+          { error: "You are not authorized to review booking payments." },
+          403,
+        );
+      try {
+        const paymentStatus = await store.reviewPayment(
+          vehicleId,
+          operatorId,
+          bookingId!,
+          userId,
+          decision as PaymentDecision,
+        );
+        if (!paymentStatus)
+          return json(
+            { error: "Booking payment is no longer awaiting review." },
+            409,
+          );
+        return json({ booking: { id: bookingId, payment_status: paymentStatus } });
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          String(error.code) === "P0001"
+        )
+          return json(
+            { error: "Booking payment is no longer awaiting review." },
+            409,
+          );
+        throw error;
+      }
+    }
     if (!(await store.authorize(userId, operatorId)))
       return json(
         { error: "You are not authorized to view bookings for this operator." },
@@ -62,6 +108,19 @@ export async function handleOperatorVehicleBookings(
   } catch (error) {
     console.error("operator-vehicle-bookings failed:", error);
     return json({ error: "Unable to load vehicle bookings." }, 500);
+  }
+}
+
+async function readBody(
+  request: Request,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const body: unknown = await request.json();
+    return body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
   }
 }
 

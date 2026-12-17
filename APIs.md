@@ -49,7 +49,29 @@
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/get-vehicle-seats?vehicle_id=40000000-0000-4000-8000-000000000001&trip_id=50000000-0000-4000-8000-000000000001&from_stop_order=1&to_stop_order=4&travel_date=2026-12-06`
 
-The response includes active `pickup_points` for the selected origin location and `dropoff_points` for the selected destination location. Pickup results include only `pickup`/`both` points; drop-off results include only `dropoff`/`both` points. Each option includes its ID and passenger-facing name/address.
+The response includes vehicle and seat-layout details, stop IDs and location names for the selected segment, available seat statuses, and active `pickup_points` for the origin and `dropoff_points` for the destination. Pickup results include only `pickup`/`both` points; drop-off results include only `dropoff`/`both` points. Each option includes its ID and passenger-facing name.
+
+```json
+{
+  "vehicle": {
+    "trip_id": "50000000-0000-4000-8000-000000000001",
+    "vehicle_id": "40000000-0000-4000-8000-000000000001",
+    "vehicle_name": "Standard 5-seater",
+    "plate_no": "WB-73A-1001",
+    "seat_count": 5,
+    "seat_rows": [["A1", "A2"]],
+    "vehicle_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/vehicle.webp",
+    "seat_layout_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/seats.webp",
+    "from_stop_id": "51000000-0000-4000-8000-000000000001",
+    "to_stop_id": "51000000-0000-4000-8000-000000000004",
+    "origin_name": "Darjeeling",
+    "destination_name": "Siliguri",
+    "seats": [{ "seat_code": "A1", "booked": false, "total_price": 500 }],
+    "pickup_points": [{ "id": "61000000-0000-4000-8000-000000000004", "point_type": "both", "name": "Chowk Bazaar" }],
+    "dropoff_points": [{ "id": "61000000-0000-4000-8000-000000000006", "point_type": "dropoff", "name": "Railway Station" }]
+  }
+}
+```
 
 ## Operator Vehicles
 
@@ -356,7 +378,7 @@ Use the same query parameters as update.
 
 ## Operator Vehicle Bookings
 
-All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `bookings.view` permission. Booking results are limited to the supplied vehicle. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>`. `GET` requires the `bookings.view` permission; payment review `PATCH` requires `bookings.payment_review`. Booking results are limited to the supplied vehicle. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings`
 
@@ -375,6 +397,7 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
   "bookings": [
     {
       "id": "80000000-0000-4000-8000-000000000001",
+      "booking_number": 10001,
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "service_date": "2026-12-10",
@@ -390,13 +413,13 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
       "trip": {
         "id": "50000000-0000-4000-8000-000000000001",
         "vehicle_id": "40000000-0000-4000-8000-000000000001",
-        "departs_at": null,
-        "arrives_at": null,
+        "created_at": "2026-12-01T12:00:00+05:30",
+        "updated_at": "2026-12-01T12:00:00+05:30",
         "time_zone": "Asia/Kolkata"
       },
       "customer": { "id": "90000000-0000-4000-8000-000000000001", "name": "Sample Seat Layout Booking", "phone": null, "email": null },
-      "pickup": { "id": "70000000-0000-4000-8000-000000000002", "stop_order": 2, "location": { "name": "Ghoom Station", "city": "Ghoom" } },
-      "dropoff": { "id": "70000000-0000-4000-8000-000000000004", "stop_order": 4, "location": { "name": "Siliguri", "city": "Siliguri" } },
+      "pickup": { "id": "70000000-0000-4000-8000-000000000002", "stop_order": 2, "location": { "name": "Ghoom Station" } },
+      "dropoff": { "id": "70000000-0000-4000-8000-000000000004", "stop_order": 4, "location": { "name": "Siliguri" } },
       "seats": [
         { "seat_code": "2A", "segment_no": 2, "active": true },
         { "seat_code": "2A", "segment_no": 3, "active": true }
@@ -417,6 +440,20 @@ Each seat entry represents a reserved route segment; the same seat can appear on
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings?vehicle_id=<vehicle_uuid>&booking_id=<booking_uuid>`
 
 The response contains `{ "booking": ... }` with the same booking object shape shown in the list response. A booking that does not belong to the vehicle returns HTTP `404`.
+
+### Confirm or reject a submitted payment
+
+**Method:** `PATCH`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings?vehicle_id=<vehicle_uuid>&booking_id=<booking_uuid>`
+
+**Request:**
+
+```json
+{ "payment_decision": "confirm" }
+```
+
+Use `confirm` to change `payment_status` from `submitted` to `verified`, or `reject` to change it to `rejected`. Only submitted payments can be reviewed; repeated or stale decisions return HTTP `409`. The response is `{ "booking": { "id": "...", "payment_status": "verified" } }`. The decision is recorded in the audit log.
 
 ## Create Booking
 

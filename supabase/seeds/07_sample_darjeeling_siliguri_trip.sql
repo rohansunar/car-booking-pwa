@@ -63,52 +63,51 @@ begin
     end if;
   end if;
 
-  insert into public.locations (id, name, city) values
-    ('60000000-0000-4000-8000-000000000005', 'Gangtok', 'Gangtok'),
-    ('60000000-0000-4000-8000-000000000006', 'Kalimpong', 'Kalimpong'),
-    ('60000000-0000-4000-8000-000000000007', 'Sonada', 'Sonada')
-  on conflict (name, city) do nothing;
+  insert into public.locations (id, name) values
+    ('60000000-0000-4000-8000-000000000005', 'Gangtok'),
+    ('60000000-0000-4000-8000-000000000006', 'Kalimpong'),
+    ('60000000-0000-4000-8000-000000000007', 'Sonada')
+  on conflict (name) do nothing;
 
-  select id into darjeeling_id from public.locations where name = 'Darjeeling' and city = 'Darjeeling';
-  select id into ghoom_id from public.locations where name = 'Ghoom Station' and city = 'Ghoom';
-  select id into kurseong_id from public.locations where name = 'Kurseong' and city = 'Kurseong';
-  select id into siliguri_id from public.locations where name = 'Siliguri' and city = 'Siliguri';
-  select id into gangtok_id from public.locations where name = 'Gangtok' and city = 'Gangtok';
-  select id into kalimpong_id from public.locations where name = 'Kalimpong' and city = 'Kalimpong';
-  select id into sonada_id from public.locations where name = 'Sonada' and city = 'Sonada';
+  select id into darjeeling_id from public.locations where name = 'Darjeeling';
+  select id into ghoom_id from public.locations where name = 'Ghoom Station';
+  select id into kurseong_id from public.locations where name = 'Kurseong';
+  select id into siliguri_id from public.locations where name = 'Siliguri';
+  select id into gangtok_id from public.locations where name = 'Gangtok';
+  select id into kalimpong_id from public.locations where name = 'Kalimpong';
+  select id into sonada_id from public.locations where name = 'Sonada';
 
   if darjeeling_id is null or ghoom_id is null or kurseong_id is null or siliguri_id is null then
     raise exception 'Route search sample requires Darjeeling, Ghoom Station, Kurseong, and Siliguri locations.';
   end if;
 
   insert into public.location_points (
-    id, location_id, point_type, name, address, display_order, is_active
+    id, location_id, point_type, name, display_order, is_active
   ) values
-    ('61000000-0000-4000-8000-000000000001', siliguri_id, 'pickup', 'Tenzing Norgay Bus Terminus', 'Hill Cart Road, Siliguri', 1, true),
-    ('61000000-0000-4000-8000-000000000002', siliguri_id, 'both', 'NJP Railway Station', 'New Jalpaiguri, Siliguri', 2, true),
-    ('61000000-0000-4000-8000-000000000003', siliguri_id, 'both', 'Bagdogra Airport', 'Bagdogra, Siliguri', 3, true),
-    ('61000000-0000-4000-8000-000000000004', darjeeling_id, 'both', 'Chowk Bazaar', 'Chowk Bazaar, Darjeeling', 1, true),
-    ('61000000-0000-4000-8000-000000000005', darjeeling_id, 'both', 'Darjeeling Mall', 'Chowrasta, Darjeeling', 2, true),
-    ('61000000-0000-4000-8000-000000000006', darjeeling_id, 'dropoff', 'Darjeeling Railway Station', 'Darjeeling, West Bengal', 3, true),
-    ('61000000-0000-4000-8000-000000000007', kurseong_id, 'both', 'Kurseong Motor Stand', 'Hill Cart Road, Kurseong', 1, true),
-    ('61000000-0000-4000-8000-000000000008', kurseong_id, 'both', 'Kurseong Railway Station', 'Kurseong, West Bengal', 2, true),
-    ('61000000-0000-4000-8000-000000000009', kurseong_id, 'both', 'Eagle''s Crag', 'Kurseong, West Bengal', 3, true),
-    ('61000000-0000-4000-8000-000000000010', gangtok_id, 'both', 'Deorali Taxi Stand', 'Deorali, Gangtok', 1, true),
-    ('61000000-0000-4000-8000-000000000011', gangtok_id, 'both', 'MG Marg', 'Gangtok, Sikkim', 2, true),
-    ('61000000-0000-4000-8000-000000000012', gangtok_id, 'both', 'Vajra Taxi Stand', 'Gangtok, Sikkim', 3, true),
-    ('61000000-0000-4000-8000-000000000013', kalimpong_id, 'both', 'Kalimpong Bus Stand', 'Kalimpong, West Bengal', 1, true),
-    ('61000000-0000-4000-8000-000000000014', kalimpong_id, 'both', 'Damber Chowk', 'Kalimpong, West Bengal', 2, true),
-    ('61000000-0000-4000-8000-000000000015', kalimpong_id, 'both', '10th Mile', 'Kalimpong, West Bengal', 3, true),
-    ('61000000-0000-4000-8000-000000000016', sonada_id, 'both', 'Sonada Bazaar', 'Sonada, West Bengal', 1, true),
-    ('61000000-0000-4000-8000-000000000017', sonada_id, 'both', 'Sonada Railway Station', 'Sonada, West Bengal', 2, true),
-    ('61000000-0000-4000-8000-000000000018', sonada_id, 'both', 'Sonada Taxi Stand', 'Sonada, West Bengal', 3, true),
-    ('61000000-0000-4000-8000-000000000019', ghoom_id, 'both', 'Ghoom Station Taxi Stand', 'Ghoom, Darjeeling', 1, true),
-    ('61000000-0000-4000-8000-000000000020', ghoom_id, 'both', 'Ghoom Railway Station Entrance', 'Ghoom, Darjeeling', 2, true)
+    ('61000000-0000-4000-8000-000000000001', siliguri_id, 'pickup', 'Tenzing Norgay Bus Terminus', 1, true),
+    ('61000000-0000-4000-8000-000000000002', siliguri_id, 'both', 'NJP Railway Station', 2, true),
+    ('61000000-0000-4000-8000-000000000003', siliguri_id, 'both', 'Bagdogra Airport', 3, true),
+    ('61000000-0000-4000-8000-000000000004', darjeeling_id, 'both', 'Chowk Bazaar', 1, true),
+    ('61000000-0000-4000-8000-000000000005', darjeeling_id, 'both', 'Darjeeling Mall', 2, true),
+    ('61000000-0000-4000-8000-000000000006', darjeeling_id, 'dropoff', 'Darjeeling Railway Station', 3, true),
+    ('61000000-0000-4000-8000-000000000007', kurseong_id, 'both', 'Kurseong Motor Stand', 1, true),
+    ('61000000-0000-4000-8000-000000000008', kurseong_id, 'both', 'Kurseong Railway Station', 2, true),
+    ('61000000-0000-4000-8000-000000000009', kurseong_id, 'both', 'Eagle''s Crag', 3, true),
+    ('61000000-0000-4000-8000-000000000010', gangtok_id, 'both', 'Deorali Taxi Stand', 1, true),
+    ('61000000-0000-4000-8000-000000000011', gangtok_id, 'both', 'MG Marg', 2, true),
+    ('61000000-0000-4000-8000-000000000012', gangtok_id, 'both', 'Vajra Taxi Stand', 3, true),
+    ('61000000-0000-4000-8000-000000000013', kalimpong_id, 'both', 'Kalimpong Bus Stand', 1, true),
+    ('61000000-0000-4000-8000-000000000014', kalimpong_id, 'both', 'Damber Chowk', 2, true),
+    ('61000000-0000-4000-8000-000000000015', kalimpong_id, 'both', '10th Mile', 3, true),
+    ('61000000-0000-4000-8000-000000000016', sonada_id, 'both', 'Sonada Bazaar', 1, true),
+    ('61000000-0000-4000-8000-000000000017', sonada_id, 'both', 'Sonada Railway Station', 2, true),
+    ('61000000-0000-4000-8000-000000000018', sonada_id, 'both', 'Sonada Taxi Stand', 3, true),
+    ('61000000-0000-4000-8000-000000000019', ghoom_id, 'both', 'Ghoom Station Taxi Stand', 1, true),
+    ('61000000-0000-4000-8000-000000000020', ghoom_id, 'both', 'Ghoom Railway Station Entrance', 2, true)
   on conflict (id) do update
     set location_id = excluded.location_id,
         point_type = excluded.point_type,
         name = excluded.name,
-        address = excluded.address,
         display_order = excluded.display_order,
         is_active = excluded.is_active;
 
@@ -125,26 +124,25 @@ begin
         seat_count = excluded.seat_count, vehicle_layout_id = excluded.vehicle_layout_id;
 
   insert into public.trips (
-    id, operator_id, vehicle_id, departs_at, arrives_at,
+    id, operator_id, vehicle_id,
     operating_days, time_zone, status
   )
   values (
     '50000000-0000-4000-8000-000000000001',
     '20000000-0000-4000-8000-000000000001',
     '40000000-0000-4000-8000-000000000001',
-    null, null, array[1,2,3,4,5,6,7]::smallint[], 'Asia/Kolkata',
+    array[1,2,3,4,5,6,7]::smallint[], 'Asia/Kolkata',
     'scheduled'
   )
   on conflict (id) do update
     set operator_id = excluded.operator_id, vehicle_id = excluded.vehicle_id,
-        departs_at = excluded.departs_at, arrives_at = excluded.arrives_at,
         operating_days = excluded.operating_days, time_zone = excluded.time_zone, status = excluded.status;
 
   insert into public.trip_stops (id, trip_id, location_id, stop_order, arrives_at, departs_at, arrives_time, departs_time) values
     ('70000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', darjeeling_id, 1, null, null, null, time '06:00'),
     ('70000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000001', ghoom_id,      2, null, null, time '06:30', time '06:40'),
     ('70000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000001', kurseong_id,   3, null, null, time '08:00', time '08:10'),
-    ('70000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000001', siliguri_id,   4, null, null, time '10:30', null)
+    ('70000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000001', siliguri_id,   4, null, null, time '10:30', time '10:30')
   on conflict (id) do update
     set trip_id = excluded.trip_id, location_id = excluded.location_id,
         stop_order = excluded.stop_order, arrives_at = excluded.arrives_at, departs_at = excluded.departs_at,

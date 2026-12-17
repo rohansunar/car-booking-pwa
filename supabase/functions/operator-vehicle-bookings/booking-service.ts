@@ -1,7 +1,7 @@
 import type { BookingPage, OperatorVehicleBookingStore } from './types.ts'
 
 const BOOKING_COLUMNS =
-  'id,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_id,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,departs_at,arrives_at,time_zone)'
+  'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_id,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
 const BOOKING_SEAT_COLUMNS = 'booking_id,seat_code,segment_no,active'
 
 type BookingRow = Record<string, any> & { trip: Record<string, unknown> }
@@ -21,6 +21,14 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
   }
 
   async authorize(userId: string, operatorId: string): Promise<boolean> {
+    return this.authorizePermission(userId, operatorId, 'bookings.view')
+  }
+
+  async authorizePaymentReview(userId: string, operatorId: string): Promise<boolean> {
+    return this.authorizePermission(userId, operatorId, 'bookings.payment_review')
+  }
+
+  private async authorizePermission(userId: string, operatorId: string, permissionKey: string): Promise<boolean> {
     const { data: member, error: memberError } = await this.db
       .from('operator_members')
       .select('role_id')
@@ -33,9 +41,27 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       .from('role_permissions')
       .select('permission_key')
       .eq('role_id', member.role_id)
-      .eq('permission_key', 'bookings.view')
+      .eq('permission_key', permissionKey)
       .maybeSingle()
     return !error && Boolean(data)
+  }
+
+  async reviewPayment(
+    vehicleId: string,
+    operatorId: string,
+    bookingId: string,
+    actorId: string,
+    decision: 'confirm' | 'reject',
+  ): Promise<'verified' | 'rejected' | null> {
+    const { data, error } = await this.db.rpc('review_booking_payment', {
+      p_vehicle: vehicleId,
+      p_booking: bookingId,
+      p_operator: operatorId,
+      p_actor: actorId,
+      p_decision: decision,
+    })
+    if (error) throw error
+    return data === 'verified' || data === 'rejected' ? data : null
   }
 
   async list(vehicleId: string, operatorId: string, limit: number, offset: number): Promise<BookingPage> {
@@ -78,7 +104,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
         .in('id', stopIds),
       this.db.from('booking_seats').select(BOOKING_SEAT_COLUMNS).in('booking_id', bookingIds).order('segment_no'),
       pointIds.length
-        ? this.db.from('location_points').select('id,name,address,landmark').in('id', pointIds)
+        ? this.db.from('location_points').select('id,name').in('id', pointIds)
         : Promise.resolve({ data: [], error: null }),
     ])
     if (customersResult.error) throw customersResult.error
@@ -88,7 +114,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
 
     const locationIds = [...new Set((stopsResult.data ?? []).map((stop: { location_id: string }) => stop.location_id))]
     const { data: locations, error: locationsError } = locationIds.length
-      ? await this.db.from('locations').select('id,name,city').in('id', locationIds)
+      ? await this.db.from('locations').select('id,name').in('id', locationIds)
       : { data: [], error: null }
     if (locationsError) throw locationsError
 
@@ -124,6 +150,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
 
     return rows.map((row) => ({
       id: row.id,
+      booking_number: row.booking_number,
       trip_id: row.trip_id,
       operator_id: row.operator_id,
       service_date: row.service_date,
