@@ -71,7 +71,7 @@
       "enabled": true,
       // Specifies an ordered list of schema files, directories, or glob patterns that describe your database.
       // Supports paths relative to supabase directory: "./schemas/*.sql", "./database".
-      "schema_paths": ["./schemas/types.sql", "./schemas/tables/*.sql", "./schemas/999_support.sql"]
+      "schema_paths": ["./schemas/*.sql", "./schemas/tables/*.sql"]
     },
 
     "seed": {
@@ -524,6 +524,12 @@
       "import_map": "./functions/search-available-routes/deno.json",
       "entrypoint": "./functions/search-available-routes/index.ts"
     },
+    "get-locations": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/get-locations/deno.json",
+      "entrypoint": "./functions/get-locations/index.ts"
+    },
     "get-vehicle-seats": {
       "enabled": true,
       "verify_jwt": false,
@@ -536,6 +542,18 @@
       "import_map": "./functions/create-booking/deno.json",
       "entrypoint": "./functions/create-booking/index.ts"
     },
+    "booking-summary": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/booking-summary/deno.json",
+      "entrypoint": "./functions/booking-summary/index.ts"
+    },
+    "find-booking": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/find-booking/deno.json",
+      "entrypoint": "./functions/find-booking/index.ts"
+    },
     "submit-booking-payment": {
       "enabled": true,
       "verify_jwt": false,
@@ -547,6 +565,12 @@
       "verify_jwt": true,
       "import_map": "./functions/operator-vehicles/deno.json",
       "entrypoint": "./functions/operator-vehicles/index.ts"
+    },
+    "operator-profile": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-profile/deno.json",
+      "entrypoint": "./functions/operator-profile/index.ts"
     },
     "admin-vehicle-layouts": {
       "enabled": true,
@@ -595,6 +619,18 @@
       "verify_jwt": true,
       "import_map": "./functions/operator-vehicle-bookings/deno.json",
       "entrypoint": "./functions/operator-vehicle-bookings/index.ts"
+    },
+    "admin-locations": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-locations/deno.json",
+      "entrypoint": "./functions/admin-locations/index.ts"
+    },
+    "admin-location-points": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-location-points/deno.json",
+      "entrypoint": "./functions/admin-location-points/index.ts"
     }
   }
 }

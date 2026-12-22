@@ -1,9 +1,33 @@
--- Table: public.bookings
-create sequence public.booking_number_seq;
+-- Booking reference: 8 characters from A-Z and 2-9, without look-alikes (0/O, 1/I).
+-- Generated until it is unused, so the default never returns a code that exists.
+create function public.generate_booking_number()
+returns text
+language plpgsql
+volatile
+security definer set search_path = public
+as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  candidate text;
+begin
+  loop
+    candidate := '';
+    for i in 1..8 loop
+      candidate := candidate || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
+    end loop;
+    exit when not exists (select 1 from public.bookings where booking_number = candidate);
+  end loop;
+  return candidate;
+end $$;
 
+revoke all on function public.generate_booking_number() from public, anon, authenticated;
+grant execute on function public.generate_booking_number() to service_role;
+
+-- Table: public.bookings
 create table public.bookings (
   id              uuid primary key default gen_random_uuid(),
-  booking_number  bigint not null unique default nextval('public.booking_number_seq'),
+  booking_number  text not null unique default public.generate_booking_number()
+                  check (booking_number ~ '^[A-HJ-NP-Z2-9]{8}$'),
   trip_id         uuid not null references public.trips(id),
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
@@ -11,8 +35,10 @@ create table public.bookings (
   pickup_point_id uuid references public.location_points(id) on delete restrict,
   dropoff_point_id uuid references public.location_points(id) on delete restrict,
   service_date    date not null,
-  booked_by       uuid references public.profiles(id),            -- null for guest bookings
-  customer_id     uuid not null references public.customers(id),
+  booked_by       uuid references auth.users(id),                -- null for guest bookings
+  customer_name   text not null,
+  customer_phone  text,
+  customer_email  text,
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
   channel         booking_channel not null,
   status          booking_status not null default 'pending',
@@ -29,6 +55,3 @@ create table public.bookings (
   check ((payment_status = 'not_submitted' and upi_transaction_id is null)
       or (payment_status <> 'not_submitted' and upi_transaction_id is not null))
 );
-
-alter sequence public.booking_number_seq
-  owned by public.bookings.booking_number;

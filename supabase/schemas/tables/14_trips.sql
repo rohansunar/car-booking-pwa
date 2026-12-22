@@ -3,7 +3,7 @@ create table public.trips (
   id             uuid primary key default gen_random_uuid(),
   operator_id    uuid not null references public.operators(id) on delete cascade,
   vehicle_id     uuid not null references public.vehicles(id),
-  driver_user_id uuid references public.profiles(id),
+  driver_user_id uuid references auth.users(id),
   operating_days smallint[],
   time_zone     text not null default 'Asia/Kolkata',
   status         text not null default 'scheduled' check (status in ('draft','scheduled','completed','cancelled')),

@@ -9,28 +9,6 @@ create type booking_channel as enum ('customer','agent','operator_staff');
 create type payment_status as enum ('not_submitted','submitted','verified','rejected');
 
 
--- tables/01_profiles.sql
--- Table: public.profiles
-create table public.profiles (
-  id          uuid primary key references auth.users(id) on delete cascade,
-  full_name   text,
-  avatar_url  text,
-  phone       text,
-  created_at  timestamptz not null default now()
-);
-
-
--- tables/02_customers.sql
--- Table: public.customers
-create table public.customers (
-  id         uuid primary key default gen_random_uuid(),
-  name       text not null,
-  phone      text,
-  email      text,
-  created_at timestamptz not null default now()
-);
-
-
 -- tables/03_permissions.sql
 -- Table: public.permissions
 create table public.permissions (
@@ -44,7 +22,7 @@ create table public.permissions (
 -- Table: public.roles
 create table public.roles (
   id          uuid primary key default gen_random_uuid(),
-  scope       text not null check (scope in ('platform','operator')),
+  scope       text not null check (scope in ('platform','operator','customer')),
   operator_id uuid,                       -- null = system template, set = custom role of one operator
   name        text not null,
   is_system   boolean not null default false,
@@ -64,7 +42,7 @@ create table public.role_permissions (
 -- tables/06_platform_members.sql
 -- Table: public.platform_members
 create table public.platform_members (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
+  user_id uuid primary key references auth.users(id) on delete cascade,
   role_id uuid not null references public.roles(id),
   status  active_status not null default 'active',
   created_at timestamptz not null default now()
@@ -76,7 +54,7 @@ create table public.platform_members (
 create table public.operators (
   id         uuid primary key default gen_random_uuid(),
   upi_id     text,
-  owner_id   uuid not null references public.profiles(id),
+  owner_id   uuid not null references auth.users(id),
   status     operator_status not null default 'pending',
   created_at timestamptz not null default now()
 );
@@ -86,7 +64,7 @@ create table public.operators (
 -- Table: public.operator_members
 create table public.operator_members (
   operator_id uuid not null references public.operators(id) on delete cascade,
-  user_id     uuid not null references public.profiles(id) on delete cascade,
+  user_id     uuid not null references auth.users(id) on delete cascade,
   role_id     uuid not null references public.roles(id),
   status      active_status not null default 'active',
   created_at  timestamptz not null default now(),
@@ -98,7 +76,7 @@ create table public.operator_members (
 -- Table: public.drivers
 create table public.drivers (
   operator_id uuid not null references public.operators(id) on delete cascade,
-  user_id     uuid not null references public.profiles(id) on delete cascade,
+  user_id     uuid not null references auth.users(id) on delete cascade,
   license_no  text,
   status      active_status not null default 'active',
   primary key (operator_id, user_id)
@@ -108,7 +86,7 @@ create table public.drivers (
 -- tables/11_agents.sql
 -- Table: public.agents
 create table public.agents (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
+  user_id uuid primary key references auth.users(id) on delete cascade,
   status  active_status not null default 'pending'   -- approved by platform staff
 );
 
@@ -160,7 +138,7 @@ create table public.trips (
   id             uuid primary key default gen_random_uuid(),
   operator_id    uuid not null references public.operators(id) on delete cascade,
   vehicle_id     uuid not null references public.vehicles(id),
-  driver_user_id uuid references public.profiles(id),
+  driver_user_id uuid references auth.users(id),
   operating_days smallint[],
   time_zone     text not null default 'Asia/Kolkata',
   status         text not null default 'scheduled' check (status in ('draft','scheduled','completed','cancelled')),
@@ -237,12 +215,36 @@ create table public.trip_seat_fares (
 
 
 -- tables/15_bookings.sql
--- Table: public.bookings
-create sequence public.booking_number_seq;
+-- Booking reference: 8 characters from A-Z and 2-9, without look-alikes (0/O, 1/I).
+-- Generated until it is unused, so the default never returns a code that exists.
+create function public.generate_booking_number()
+returns text
+language plpgsql
+volatile
+security definer set search_path = public
+as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  candidate text;
+begin
+  loop
+    candidate := '';
+    for i in 1..8 loop
+      candidate := candidate || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
+    end loop;
+    exit when not exists (select 1 from public.bookings where booking_number = candidate);
+  end loop;
+  return candidate;
+end $$;
 
+revoke all on function public.generate_booking_number() from public, anon, authenticated;
+grant execute on function public.generate_booking_number() to service_role;
+
+-- Table: public.bookings
 create table public.bookings (
   id              uuid primary key default gen_random_uuid(),
-  booking_number  bigint not null unique default nextval('public.booking_number_seq'),
+  booking_number  text not null unique default public.generate_booking_number()
+                  check (booking_number ~ '^[A-HJ-NP-Z2-9]{8}$'),
   trip_id         uuid not null references public.trips(id),
   operator_id     uuid not null references public.operators(id),
   start_stop_id   uuid not null,
@@ -250,8 +252,10 @@ create table public.bookings (
   pickup_point_id uuid references public.location_points(id) on delete restrict,
   dropoff_point_id uuid references public.location_points(id) on delete restrict,
   service_date    date not null,
-  booked_by       uuid references public.profiles(id),            -- null for guest bookings
-  customer_id     uuid not null references public.customers(id),
+  booked_by       uuid references auth.users(id),                -- null for guest bookings
+  customer_name   text not null,
+  customer_phone  text,
+  customer_email  text,
   agent_id        uuid references public.agents(user_id),         -- set when channel = agent
   channel         booking_channel not null,
   status          booking_status not null default 'pending',
@@ -268,9 +272,6 @@ create table public.bookings (
   check ((payment_status = 'not_submitted' and upi_transaction_id is null)
       or (payment_status <> 'not_submitted' and upi_transaction_id is not null))
 );
-
-alter sequence public.booking_number_seq
-  owned by public.bookings.booking_number;
 
 
 -- tables/16_booking_seats.sql
@@ -303,6 +304,37 @@ create table public.audit_log (
 );
 
 
+-- user_helpers.sql
+-- User profile values live in auth.users metadata after removing public.profiles.
+create or replace function public.user_display_name(p_user_id uuid)
+returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    nullif(trim(u.raw_user_meta_data->>'display_name'), ''),
+    nullif(trim(u.raw_user_meta_data->>'full_name'), ''),
+    nullif(split_part(coalesce(u.email, ''), '@', 1), '')
+  )
+  from auth.users u
+  where u.id = p_user_id;
+$$;
+
+create or replace function public.user_phone(p_user_id uuid)
+returns text
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    nullif(trim(u.raw_user_meta_data->>'phone'), ''),
+    nullif(trim(u.phone), '')
+  )
+  from auth.users u
+  where u.id = p_user_id;
+$$;
+
+revoke all on function public.user_display_name(uuid) from public, anon, authenticated;
+revoke all on function public.user_phone(uuid) from public, anon, authenticated;
+grant execute on function public.user_display_name(uuid) to service_role;
+grant execute on function public.user_phone(uuid) to service_role;
+
+
 -- search_route_stop_pairs.sql
 -- One row per scheduled trip and valid pickup/dropoff stop pair.
 create or replace view public.search_route_stop_pairs
@@ -310,7 +342,7 @@ with (security_invoker = true) as
 select
   t.id as trip_id,
   t.operator_id,
-  owner_profile.full_name as operator_name,
+  public.user_display_name(operator_row.owner_id) as operator_name,
   t.vehicle_id,
   layout.name as vehicle_name,
   vehicle.plate_no,
@@ -334,10 +366,10 @@ select
   dropoff.arrives_at as dropoff_arrives_at,
   dropoff.departs_at as dropoff_departs_at,
   dropoff.arrives_time as dropoff_arrives_time,
-  dropoff.departs_time as dropoff_departs_time
+  dropoff.departs_time as dropoff_departs_time,
+  layout.vehicle_image_path
 from public.trips t
 join public.operators operator_row on operator_row.id = t.operator_id
-join public.profiles owner_profile on owner_profile.id = operator_row.owner_id
 join public.vehicles vehicle on vehicle.id = t.vehicle_id
 join public.vehicle_layouts layout on layout.id = vehicle.vehicle_layout_id
 join public.trip_stops pickup on pickup.trip_id = t.id
@@ -364,7 +396,6 @@ grant select on public.search_route_stop_pairs to service_role;
 grant select on
   public.trips,
   public.operators,
-  public.profiles,
   public.vehicles,
   public.trip_stops,
   public.locations,
@@ -433,6 +464,7 @@ returns table (
   vehicle_id uuid,
   vehicle_name text,
   plate_no text,
+  vehicle_image_path text,
   trip_origin text,
   trip_destination text,
   trip_departs_at timestamptz,
@@ -441,7 +473,9 @@ returns table (
   to_stop_order integer,
   travel_date date,
   travel_time_minutes integer,
-  available_seat_count integer
+  available_seat_count integer,
+  min_fare numeric,
+  max_fare numeric
 )
 language sql stable security invoker set search_path = public as $$
   with
@@ -454,6 +488,7 @@ language sql stable security invoker set search_path = public as $$
       pair.vehicle_id,
       pair.vehicle_name,
       pair.plate_no,
+      pair.vehicle_image_path,
       pair.vehicle_seat_count,
       pair.trip_origin,
       pair.trip_destination,
@@ -486,6 +521,7 @@ language sql stable security invoker set search_path = public as $$
       route.vehicle_id,
       route.vehicle_name,
       route.plate_no,
+      route.vehicle_image_path,
       route.vehicle_seat_count,
       route.trip_origin,
       route.trip_destination,
@@ -514,6 +550,7 @@ language sql stable security invoker set search_path = public as $$
       route.vehicle_id,
       route.vehicle_name,
       route.plate_no,
+      route.vehicle_image_path,
       route.trip_origin,
       route.trip_destination,
       route.trip_departs_at,
@@ -539,6 +576,7 @@ language sql stable security invoker set search_path = public as $$
     route.vehicle_id,
     route.vehicle_name,
     route.plate_no,
+    route.vehicle_image_path,
     route.trip_origin,
     route.trip_destination,
     route.trip_departs_at,
@@ -547,8 +585,18 @@ language sql stable security invoker set search_path = public as $$
     route.dropoff_order as to_stop_order,
     route.service_date as travel_date,
     ceil(extract(epoch from (route.dropoff_at - route.pickup_at)) / 60)::integer as travel_time_minutes,
-    route.available_seat_count
+    route.available_seat_count,
+    fare.min_fare,
+    fare.max_fare
   from route_inventory route
+  -- Price range across seats for this trip's exact pickup/drop-off stop pair.
+  left join lateral (
+    select min(seat_fare.price) as min_fare, max(seat_fare.price) as max_fare
+    from public.trip_seat_fares seat_fare
+    where seat_fare.trip_id = route.trip_id
+      and seat_fare.from_stop_order = route.pickup_order
+      and seat_fare.to_stop_order = route.dropoff_order
+  ) fare on true
   where route.available_seat_count >= p_min_seats
   order by route.pickup_at, route.trip_id;
 $$;
@@ -571,10 +619,6 @@ declare
   owner_role_id uuid;
   v_operator_id uuid;
 begin
-  insert into public.profiles (id, full_name, avatar_url, phone)
-  values (p_user_id, p_metadata->>'full_name', p_metadata->>'avatar_url', p_metadata->>'phone')
-  on conflict (id) do nothing;
-
   select id into owner_role_id
   from public.roles
   where scope = 'operator' and operator_id is null
@@ -668,10 +712,6 @@ revoke all on function public.custom_access_token_hook(jsonb) from public, anon,
 grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
 
 
-create index customers_email_lower_idx on public.customers (lower(email));
-create index customers_phone_normalized_idx on public.customers
-  (regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'));
-
 alter table public.roles
   add constraint roles_operator_fk foreign key (operator_id) references public.operators(id) on delete cascade;
 
@@ -690,7 +730,6 @@ create index on public.trips (driver_user_id);
 
 create index on public.bookings (trip_id);
 create index on public.bookings (operator_id);
-create index on public.bookings (customer_id);
 create index on public.bookings (booked_by);
 
 create unique index booking_seats_one_active_seat_segment
@@ -729,8 +768,6 @@ language sql stable security definer set search_path = public as $$
       and (g.vehicle_id is null or g.vehicle_id = veh));
 $$;
 
-alter table profiles          enable row level security;
-alter table customers         enable row level security;
 alter table permissions       enable row level security;
 alter table roles             enable row level security;
 alter table role_permissions  enable row level security;
@@ -749,13 +786,6 @@ alter table trip_seat_fares   enable row level security;
 alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
 alter table audit_log         enable row level security;
-
-create policy profiles_select on profiles for select to authenticated
-  using (id = (select auth.uid()) or has_platform_perm('users.view'));
-create policy profiles_update on profiles for update to authenticated
-  using (id = (select auth.uid())) with check (id = (select auth.uid()));
-create policy customers_select on customers for select to authenticated
-  using (id = (select auth.uid()));
 
 create policy permissions_select on permissions for select to authenticated using (true);
 create policy role_perms_select  on role_permissions for select to authenticated using (true);
@@ -818,8 +848,7 @@ create policy trip_seat_fares_write on trip_seat_fares for all to authenticated
   with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 
 create policy bookings_select on bookings for select to authenticated
-  using (customer_id = (select auth.uid())
-         or booked_by = (select auth.uid())
+  using (booked_by = (select auth.uid())
          or has_operator_perm(operator_id, 'bookings.view')
          or has_platform_perm('bookings.view_all'));
 create policy booking_seats_select on booking_seats for select to authenticated
@@ -999,52 +1028,6 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
--- Reuse customer records by normalized phone or email while serializing concurrent inserts.
-create function public.find_or_create_customer(p_name text, p_phone text, p_email text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare
-  v_name text := nullif(trim(p_name), '');
-  v_phone text := nullif(trim(p_phone), '');
-  v_phone_key text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g'), '');
-  v_email text := nullif(lower(trim(p_email)), '');
-  v_key text;
-  v_matches uuid[];
-  v_customer uuid;
-begin
-  if v_name is null then raise exception 'customer name is required'; end if;
-
-  for v_key in
-    select lock_key from unnest(array[
-      case when v_phone_key is not null then 'phone:' || v_phone_key end,
-      case when v_email is not null then 'email:' || v_email end
-    ]) as locks(lock_key)
-    where lock_key is not null order by lock_key
-  loop
-    perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
-  end loop;
-
-  select array_agg(distinct c.id) into v_matches
-  from customers c
-  where (v_phone_key is not null and regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') = v_phone_key)
-     or (v_email is not null and lower(c.email) = v_email);
-
-  if coalesce(cardinality(v_matches), 0) > 1 then
-    raise exception 'customer phone and email belong to different records';
-  elsif cardinality(v_matches) = 1 then
-    v_customer := v_matches[1];
-    update customers set name = v_name,
-      phone = coalesce(v_phone, phone), email = coalesce(v_email, email)
-    where id = v_customer;
-    return v_customer;
-  end if;
-
-  insert into customers (name, phone, email)
-  values (v_name, v_phone, v_email)
-  returning id into v_customer;
-  return v_customer;
-end $$;
-
-revoke all on function public.find_or_create_customer(text,text,text) from public, anon, authenticated;
 create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
@@ -1061,7 +1044,7 @@ declare
   v_fare_count int;
   v_total numeric(10,2);
   v_channel booking_channel;
-  v_agent uuid; v_contact_customer uuid;
+  v_agent uuid;
   v_id uuid;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
@@ -1130,13 +1113,12 @@ begin
     v_channel := 'customer';
   end if;
 
-  v_contact_customer := public.find_or_create_customer(p_passenger_name, p_passenger_phone, null);
-
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
-                        service_date, booked_by, customer_id, agent_id, channel,
-                        status, total_amount, expires_at)
+                        service_date, booked_by, customer_name, customer_phone, customer_email,
+                        agent_id, channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
-          v_uid, v_contact_customer, v_agent, v_channel,
+          v_uid, nullif(trim(p_passenger_name), ''), nullif(trim(p_passenger_phone), ''), null,
+          v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
           case when v_channel = 'customer' then now() + interval '10 minutes' end)
@@ -1195,7 +1177,6 @@ declare
   v_stop_count int;
   v_fare_count int;
   v_total numeric(10,2);
-  v_customer uuid;
   v_id uuid;
 begin
   if p_seats is null or cardinality(p_seats) = 0 then raise exception 'no seats selected'; end if;
@@ -1249,12 +1230,12 @@ begin
     raise exception 'fare is not configured for every selected seat and route';
   end if;
 
-  v_customer := public.find_or_create_customer(p_customer_name, p_customer_phone, p_customer_email);
-
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id, service_date,
-                        booked_by, customer_id, channel, status, total_amount, expires_at)
+                        booked_by, customer_name, customer_phone, customer_email,
+                        channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
-          null, v_customer, 'customer', 'pending', v_total, now() + interval '10 minutes')
+          null, trim(p_customer_name), nullif(trim(p_customer_phone), ''), nullif(trim(p_customer_email), ''),
+          'customer', 'pending', v_total, now() + interval '10 minutes')
   returning id into v_id;
 
   begin
@@ -1313,6 +1294,56 @@ end $$;
 
 revoke all on function public.submit_guest_booking_payment(uuid,text) from public, anon, authenticated;
 grant execute on function public.submit_guest_booking_payment(uuid,text) to service_role;
+
+create function public.review_booking_payment(
+  p_vehicle uuid,
+  p_booking uuid,
+  p_operator uuid,
+  p_actor uuid,
+  p_decision text
+)
+returns payment_status
+language plpgsql security definer set search_path = public as $$
+declare
+  v_status payment_status;
+begin
+  if p_decision is null or p_decision not in ('confirm', 'reject') then
+    raise exception 'invalid payment review decision';
+  end if;
+
+  update bookings b
+  set payment_status = case p_decision
+    when 'confirm' then 'verified'::payment_status
+    else 'rejected'::payment_status
+  end
+  where b.id = p_booking
+    and b.operator_id = p_operator
+    and b.payment_status = 'submitted'
+    and exists (
+      select 1 from trips t
+      where t.id = b.trip_id and t.vehicle_id = p_vehicle
+    )
+  returning b.payment_status into v_status;
+
+  if v_status is null then
+    raise exception 'booking payment is not awaiting review' using errcode = 'P0001';
+  end if;
+
+  insert into audit_log (actor_id, action, entity, entity_id, detail)
+  values (
+    p_actor,
+    case p_decision when 'confirm' then 'booking.payment_verified' else 'booking.payment_rejected' end,
+    'booking',
+    p_booking,
+    jsonb_build_object('payment_status', v_status)
+  );
+  return v_status;
+end $$;
+
+revoke all on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+  from public, anon, authenticated;
+grant execute on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+  to service_role;
 
 create function public.assert_booking_location_points(
   p_trip uuid,

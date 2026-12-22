@@ -4,6 +4,8 @@
     npx supabase functions deploy operator-vehicles --use-api
     supabase functions deploy
     supabase functions list
+    kill -9 $(lsof -t -i :4321)
+    
 ```
 
 supabase functions delete create-booking

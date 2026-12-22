@@ -28,7 +28,7 @@ export type PlatformAdminDashboard = {
 export type AdminRecordResource = "operators" | "vehicles" | "bookings";
 
 export type BookingRecordFilters = {
-  bookingNumber?: number;
+  bookingNumber?: string;
   createdFrom?: string;
   createdBefore?: string;
   serviceDate?: string;

@@ -90,17 +90,11 @@ function parseBookingFilters(
   const filters: BookingRecordFilters = {};
   const bookingNumber = url.searchParams.get("booking_number")?.trim();
   if (bookingNumber) {
-    if (!/^(?:RB-?)?\d+$/i.test(bookingNumber)) {
-      return { filters: null, error: "Enter a valid PNR or booking number." };
+    const code = bookingNumber.toUpperCase();
+    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) {
+      return { filters: null, error: "Enter a valid booking reference (8 letters or numbers)." };
     }
-    const numericBookingNumber = Number(bookingNumber.replace(/^RB-?/i, ""));
-    if (
-      !Number.isSafeInteger(numericBookingNumber) ||
-      numericBookingNumber < 1
-    ) {
-      return { filters: null, error: "Enter a valid PNR or booking number." };
-    }
-    filters.bookingNumber = numericBookingNumber;
+    filters.bookingNumber = code;
   }
 
   const createdFrom = parseTimestamp(url.searchParams.get("created_from"));

@@ -54,7 +54,8 @@ export type VehicleSeatLayout = {
   plate_no: string
   seat_count: number
   seat_rows: unknown
-  vehicle_image_url: string | null
+  /** Public URL; the default image is used when the layout has no photo. */
+  vehicle_image_url: string
   seat_layout_image_url: string | null
   from_stop_id: string
   to_stop_id: string

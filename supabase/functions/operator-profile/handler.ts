@@ -54,28 +54,28 @@ export async function handleOperatorProfile(
   }
 
   try {
-    const userId = await store.getUserId(token);
-    if (!userId)
+    const account = await store.getAccount(token);
+    if (!account)
       return json({ error: "A valid bearer token is required." }, 401);
-    const operatorId = await store.getOperatorId(userId);
+    const operatorId = await store.getOperatorId(account.id);
     if (!operatorId)
       return json(
         { error: "No active operator is linked to this account." },
         403,
       );
-    if (!(await store.authorize(userId, operatorId))) {
+    if (request.method === "POST" && !(await store.authorize(account.id, operatorId))) {
       return json(
         { error: "You are not authorized to manage this operator." },
         403,
       );
     }
     if (request.method === "GET") {
-      const profile = await store.getProfile(userId, operatorId);
+      const profile = await store.getProfile(account, operatorId);
       return profile
         ? json({ operator: profile })
         : json({ error: "Operator not found." }, 404);
     }
-    const operator = await store.saveProfile(userId, operatorId, profileInput!);
+    const operator = await store.saveProfile(account, operatorId, profileInput!);
     return operator
       ? json({ operator })
       : json({ error: "Operator not found." }, 404);

@@ -13,6 +13,8 @@ const tableDir = path.join(schemaDir, 'tables');
 // explicit instead of relying on alphabetical filenames.
 const rootFiles = [
   'types.sql',
+  'user_helpers.sql',
+  'get_locations.sql',
   'search_route_stop_pairs.sql',
   'search_route_available_seats.sql',
   'search_available_routes.sql',

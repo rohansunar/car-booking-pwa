@@ -1,10 +1,14 @@
+import {
+  VEHICLE_LAYOUT_IMAGE_BUCKET,
+  vehicleImageUrl,
+} from "../_shared/vehicle-images.ts";
 import type {
   AdminVehicleLayoutStore,
   LayoutImages,
   VehicleLayoutFields,
 } from "./types.ts";
 
-const BUCKET = "vehicle-layout-images";
+const BUCKET = VEHICLE_LAYOUT_IMAGE_BUCKET;
 const LAYOUT_COLUMNS =
   "id,name,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path";
 
@@ -153,9 +157,8 @@ export class AdminVehicleLayoutService implements AdminVehicleLayoutStore {
     const storage = this.db.storage.from(BUCKET);
     return {
       ...layout,
-      vehicle_image_url: layout.vehicle_image_path
-        ? storage.getPublicUrl(layout.vehicle_image_path).data.publicUrl
-        : null,
+      // The default image applies when a layout has no vehicle photo.
+      vehicle_image_url: vehicleImageUrl(this.db, layout.vehicle_image_path),
       seat_layout_image_url: layout.seat_layout_image_path
         ? storage.getPublicUrl(layout.seat_layout_image_path).data.publicUrl
         : null,

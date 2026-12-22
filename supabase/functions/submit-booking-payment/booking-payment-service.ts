@@ -5,7 +5,12 @@ export class BookingPaymentService implements BookingPaymentWriter {
 
   async submit(
     input: PaymentSubmission,
-  ): Promise<{ id: string; status: string; payment_status: string }> {
+  ): Promise<{
+    id: string;
+    booking_number: string;
+    status: string;
+    payment_status: string;
+  }> {
     const { data: booking, error: lookupError } = await this.db
       .from("bookings")
       .select("id,booked_by,status,payment_status,expires_at")
@@ -50,7 +55,7 @@ export class BookingPaymentService implements BookingPaymentWriter {
       .eq("status", "pending")
       .eq("payment_status", "not_submitted")
       .gt("expires_at", new Date().toISOString())
-      .select("id,status,payment_status")
+      .select("id,booking_number,status,payment_status")
       .maybeSingle();
     if (error) throw error;
     if (!data)

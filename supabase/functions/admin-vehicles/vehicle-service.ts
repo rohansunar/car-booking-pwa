@@ -10,6 +10,20 @@ const VEHICLE_COLUMNS =
 export class AdminVehicleService implements AdminVehicleStore {
   constructor(private readonly db: any) {}
 
+  private async account(userId: string | null) {
+    if (!userId) return null;
+    const [name, phone] = await Promise.all([
+      this.db.rpc("user_display_name", { p_user_id: userId }),
+      this.db.rpc("user_phone", { p_user_id: userId }),
+    ]);
+    if (name.error) throw name.error;
+    if (phone.error) throw phone.error;
+    return {
+      full_name: typeof name.data === "string" ? name.data : null,
+      phone: typeof phone.data === "string" ? phone.data : null,
+    };
+  }
+
   async getUserId(token: string): Promise<string | null> {
     const { data, error } = await this.db.auth.getUser(token);
     return error || !data.user ? null : data.user.id;
@@ -37,31 +51,56 @@ export class AdminVehicleService implements AdminVehicleStore {
     const { data, error } = await this.db
       .from("vehicles")
       .select(
-        "id,operator_id,plate_no,status,seat_count,vehicle_layout_id,operator:operators!vehicles_operator_id_fkey(owner:profiles!operators_owner_id_fkey(full_name))",
+        "id,operator_id,plate_no,status,seat_count,vehicle_layout_id,operator:operators!vehicles_operator_id_fkey(owner_id)",
       )
       .order("plate_no");
     if (error) throw error;
-    return (data ?? []).map((vehicle: any) => ({
-      id: vehicle.id,
-      operator_id: vehicle.operator_id,
-      operator_name: vehicle.operator?.owner?.full_name ?? null,
-      plate_no: vehicle.plate_no,
-      status: vehicle.status,
-      seat_count: vehicle.seat_count,
-      vehicle_layout_id: vehicle.vehicle_layout_id,
-    }));
+    const owners = new Map<string, string | null>();
+    const rows = await Promise.all(
+      (data ?? []).map(async (vehicle: any) => {
+        const ownerId: string | null = vehicle.operator?.owner_id ?? null;
+        if (ownerId && !owners.has(ownerId)) {
+          owners.set(ownerId, (await this.account(ownerId))?.full_name ?? null);
+        }
+        return {
+          id: vehicle.id,
+          operator_id: vehicle.operator_id,
+          operator_name: ownerId ? owners.get(ownerId) ?? null : null,
+          plate_no: vehicle.plate_no,
+          status: vehicle.status,
+          seat_count: vehicle.seat_count,
+          vehicle_layout_id: vehicle.vehicle_layout_id,
+        };
+      }),
+    );
+    return rows;
   }
 
   async listTrips(vehicleId: string): Promise<AdminVehicleTrip[]> {
     const { data: trips, error: tripsError } = await this.db
       .from("trips")
       .select(
-        "id,status,operating_days,time_zone,created_at,updated_at,driver:profiles!trips_driver_user_id_fkey(full_name,phone)",
+        "id,status,operating_days,time_zone,created_at,updated_at,driver_user_id",
       )
       .eq("vehicle_id", vehicleId)
       .order("created_at", { ascending: false });
     if (tripsError) throw tripsError;
     if (!trips?.length) return [];
+
+    const driverIds = [
+      ...new Set(
+        trips
+          .map((trip: any) => trip.driver_user_id)
+          .filter((id: string | null): id is string => Boolean(id)),
+      ),
+    ];
+    const drivers = new Map<string, { full_name: string | null; phone: string | null }>();
+    await Promise.all(
+      driverIds.map(async (driverId) => {
+        const details = await this.account(driverId);
+        if (details) drivers.set(driverId, details);
+      }),
+    );
 
     const tripIds = trips.map((trip: { id: string }) => trip.id);
     const [stopsResult, faresResult] = await Promise.all([
@@ -112,8 +151,9 @@ export class AdminVehicleService implements AdminVehicleStore {
     }
 
     return trips.map(
-      (trip: Omit<AdminVehicleTrip, "stops" | "seat_fares">) => ({
+      ({ driver_user_id, ...trip }: any) => ({
         ...trip,
+        driver: driver_user_id ? drivers.get(driver_user_id) ?? null : null,
         stops: stopsByTrip.get(trip.id) ?? [],
         seat_fares: faresByTrip.get(trip.id) ?? [],
       }),

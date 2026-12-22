@@ -1,3 +1,4 @@
+import { dateInTimeZone } from "../_shared/recurrence.ts";
 import {
   parseFromStopOrder,
   parseServiceDate,
@@ -6,6 +7,8 @@ import {
   parseVehicleId,
 } from "./request.ts";
 import type { VehicleSeatLayoutReader } from "./types.ts";
+
+const DEFAULT_TIME_ZONE = "Asia/Kolkata";
 
 export async function handleGetVehicleSeatLayout(
   request: Request,
@@ -35,6 +38,15 @@ export async function handleGetVehicleSeatLayout(
       {
         error:
           "Provide valid vehicle_id, trip_id, travel_date, and a forward stop-order range.",
+      },
+      { status: 400 },
+    );
+  }
+  if (serviceDate < dateInTimeZone(new Date().toISOString(), DEFAULT_TIME_ZONE)) {
+    return Response.json(
+      {
+        error: "Travel date cannot be in the past.",
+        details: [{ field: "travel_date", message: "Cannot be in the past." }],
       },
       { status: 400 },
     );

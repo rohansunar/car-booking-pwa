@@ -4,7 +4,7 @@ with (security_invoker = true) as
 select
   t.id as trip_id,
   t.operator_id,
-  owner_profile.full_name as operator_name,
+  public.user_display_name(operator_row.owner_id) as operator_name,
   t.vehicle_id,
   layout.name as vehicle_name,
   vehicle.plate_no,
@@ -28,10 +28,10 @@ select
   dropoff.arrives_at as dropoff_arrives_at,
   dropoff.departs_at as dropoff_departs_at,
   dropoff.arrives_time as dropoff_arrives_time,
-  dropoff.departs_time as dropoff_departs_time
+  dropoff.departs_time as dropoff_departs_time,
+  layout.vehicle_image_path
 from public.trips t
 join public.operators operator_row on operator_row.id = t.operator_id
-join public.profiles owner_profile on owner_profile.id = operator_row.owner_id
 join public.vehicles vehicle on vehicle.id = t.vehicle_id
 join public.vehicle_layouts layout on layout.id = vehicle.vehicle_layout_id
 join public.trip_stops pickup on pickup.trip_id = t.id
@@ -58,7 +58,6 @@ grant select on public.search_route_stop_pairs to service_role;
 grant select on
   public.trips,
   public.operators,
-  public.profiles,
   public.vehicles,
   public.trip_stops,
   public.locations,

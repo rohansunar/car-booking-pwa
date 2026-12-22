@@ -14,6 +14,7 @@ returns table (
   vehicle_id uuid,
   vehicle_name text,
   plate_no text,
+  vehicle_image_path text,
   trip_origin text,
   trip_destination text,
   trip_departs_at timestamptz,
@@ -22,7 +23,9 @@ returns table (
   to_stop_order integer,
   travel_date date,
   travel_time_minutes integer,
-  available_seat_count integer
+  available_seat_count integer,
+  min_fare numeric,
+  max_fare numeric
 )
 language sql stable security invoker set search_path = public as $$
   with
@@ -35,6 +38,7 @@ language sql stable security invoker set search_path = public as $$
       pair.vehicle_id,
       pair.vehicle_name,
       pair.plate_no,
+      pair.vehicle_image_path,
       pair.vehicle_seat_count,
       pair.trip_origin,
       pair.trip_destination,
@@ -67,6 +71,7 @@ language sql stable security invoker set search_path = public as $$
       route.vehicle_id,
       route.vehicle_name,
       route.plate_no,
+      route.vehicle_image_path,
       route.vehicle_seat_count,
       route.trip_origin,
       route.trip_destination,
@@ -95,6 +100,7 @@ language sql stable security invoker set search_path = public as $$
       route.vehicle_id,
       route.vehicle_name,
       route.plate_no,
+      route.vehicle_image_path,
       route.trip_origin,
       route.trip_destination,
       route.trip_departs_at,
@@ -120,6 +126,7 @@ language sql stable security invoker set search_path = public as $$
     route.vehicle_id,
     route.vehicle_name,
     route.plate_no,
+    route.vehicle_image_path,
     route.trip_origin,
     route.trip_destination,
     route.trip_departs_at,
@@ -128,8 +135,18 @@ language sql stable security invoker set search_path = public as $$
     route.dropoff_order as to_stop_order,
     route.service_date as travel_date,
     ceil(extract(epoch from (route.dropoff_at - route.pickup_at)) / 60)::integer as travel_time_minutes,
-    route.available_seat_count
+    route.available_seat_count,
+    fare.min_fare,
+    fare.max_fare
   from route_inventory route
+  -- Price range across seats for this trip's exact pickup/drop-off stop pair.
+  left join lateral (
+    select min(seat_fare.price) as min_fare, max(seat_fare.price) as max_fare
+    from public.trip_seat_fares seat_fare
+    where seat_fare.trip_id = route.trip_id
+      and seat_fare.from_stop_order = route.pickup_order
+      and seat_fare.to_stop_order = route.dropoff_order
+  ) fare on true
   where route.available_seat_count >= p_min_seats
   order by route.pickup_at, route.trip_id;
 $$;

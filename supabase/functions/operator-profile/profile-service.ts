@@ -1,13 +1,35 @@
-import type { OperatorProfileInput, OperatorProfileStore } from "./types.ts";
+import type {
+  OperatorAccount,
+  OperatorProfileInput,
+  OperatorProfileStore,
+} from "./types.ts";
 
 const OPERATOR_COLUMNS = "id,upi_id,status,created_at";
+
+function textValue(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
 
 export class OperatorProfileService implements OperatorProfileStore {
   constructor(private readonly db: any) {}
 
-  async getUserId(token: string): Promise<string | null> {
+  async getAccount(token: string): Promise<OperatorAccount | null> {
     const { data, error } = await this.db.auth.getUser(token);
-    return error || !data.user ? null : data.user.id;
+    if (error || !data.user) return null;
+    const metadata =
+      data.user.user_metadata && typeof data.user.user_metadata === "object"
+        ? (data.user.user_metadata as Record<string, unknown>)
+        : {};
+    return {
+      id: data.user.id,
+      email: data.user.email ?? null,
+      display_name:
+        textValue(metadata.display_name) ??
+        textValue(metadata.full_name) ??
+        null,
+      phone: textValue(metadata.phone) ?? textValue(data.user.phone),
+      metadata,
+    };
   }
 
   async getOperatorId(userId: string): Promise<string | null> {
@@ -42,48 +64,44 @@ export class OperatorProfileService implements OperatorProfileStore {
   }
 
   async getProfile(
-    userId: string,
+    account: OperatorAccount,
     operatorId: string,
   ): Promise<unknown | null> {
-    const [profileResult, operatorResult] = await Promise.all([
-      this.db
-        .from("profiles")
-        .select("full_name,phone")
-        .eq("id", userId)
-        .maybeSingle(),
-      this.db
-        .from("operators")
-        .select(OPERATOR_COLUMNS)
-        .eq("id", operatorId)
-        .maybeSingle(),
-    ]);
-    if (profileResult.error) throw profileResult.error;
-    if (operatorResult.error) throw operatorResult.error;
-    if (!operatorResult.data) return null;
+    const { data, error } = await this.db
+      .from("operators")
+      .select(OPERATOR_COLUMNS)
+      .eq("id", operatorId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
     return {
-      id: operatorResult.data.id,
-      display_name: profileResult.data?.full_name ?? null,
-      phone: profileResult.data?.phone ?? null,
-      upi_id: operatorResult.data.upi_id,
-      status: operatorResult.data.status,
-      created_at: operatorResult.data.created_at,
+      id: data.id,
+      display_name: account.display_name,
+      phone: account.phone,
+      upi_id: data.upi_id,
+      status: data.status,
+      created_at: data.created_at,
+      email: account.email,
     };
   }
 
   async saveProfile(
-    userId: string,
+    account: OperatorAccount,
     operatorId: string,
     input: OperatorProfileInput,
   ): Promise<unknown | null> {
-    const { error: profileError } = await this.db.from("profiles").upsert(
+    const { error: authError } = await this.db.auth.admin.updateUserById(
+      account.id,
       {
-        id: userId,
-        full_name: input.display_name,
-        phone: input.phone,
+        user_metadata: {
+          ...account.metadata,
+          display_name: input.display_name,
+          phone: input.phone,
+        },
       },
-      { onConflict: "id" },
     );
-    if (profileError) throw profileError;
+    if (authError) throw authError;
+
     const { data, error } = await this.db
       .from("operators")
       .update({ upi_id: input.upi_id })
@@ -99,6 +117,7 @@ export class OperatorProfileService implements OperatorProfileStore {
       upi_id: data.upi_id,
       status: data.status,
       created_at: data.created_at,
+      email: account.email,
     };
   }
 }

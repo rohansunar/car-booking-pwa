@@ -6,6 +6,7 @@ export type PaymentSubmission = {
 export type BookingPaymentWriter = {
   submit(input: PaymentSubmission): Promise<{
     id: string;
+    booking_number: string;
     status: string;
     payment_status: string;
   }>;

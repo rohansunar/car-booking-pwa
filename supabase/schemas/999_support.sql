@@ -6,10 +6,6 @@ declare
   owner_role_id uuid;
   v_operator_id uuid;
 begin
-  insert into public.profiles (id, full_name, avatar_url, phone)
-  values (p_user_id, p_metadata->>'full_name', p_metadata->>'avatar_url', p_metadata->>'phone')
-  on conflict (id) do nothing;
-
   select id into owner_role_id
   from public.roles
   where scope = 'operator' and operator_id is null
@@ -103,10 +99,6 @@ revoke all on function public.custom_access_token_hook(jsonb) from public, anon,
 grant execute on function public.custom_access_token_hook(jsonb) to supabase_auth_admin;
 
 
-create index customers_email_lower_idx on public.customers (lower(email));
-create index customers_phone_normalized_idx on public.customers
-  (regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'));
-
 alter table public.roles
   add constraint roles_operator_fk foreign key (operator_id) references public.operators(id) on delete cascade;
 
@@ -125,7 +117,6 @@ create index on public.trips (driver_user_id);
 
 create index on public.bookings (trip_id);
 create index on public.bookings (operator_id);
-create index on public.bookings (customer_id);
 create index on public.bookings (booked_by);
 
 create unique index booking_seats_one_active_seat_segment
@@ -164,8 +155,6 @@ language sql stable security definer set search_path = public as $$
       and (g.vehicle_id is null or g.vehicle_id = veh));
 $$;
 
-alter table profiles          enable row level security;
-alter table customers         enable row level security;
 alter table permissions       enable row level security;
 alter table roles             enable row level security;
 alter table role_permissions  enable row level security;
@@ -184,13 +173,6 @@ alter table trip_seat_fares   enable row level security;
 alter table bookings          enable row level security;
 alter table booking_seats     enable row level security;
 alter table audit_log         enable row level security;
-
-create policy profiles_select on profiles for select to authenticated
-  using (id = (select auth.uid()) or has_platform_perm('users.view'));
-create policy profiles_update on profiles for update to authenticated
-  using (id = (select auth.uid())) with check (id = (select auth.uid()));
-create policy customers_select on customers for select to authenticated
-  using (id = (select auth.uid()));
 
 create policy permissions_select on permissions for select to authenticated using (true);
 create policy role_perms_select  on role_permissions for select to authenticated using (true);
@@ -253,8 +235,7 @@ create policy trip_seat_fares_write on trip_seat_fares for all to authenticated
   with check (exists (select 1 from trips t where t.id = trip_id and has_operator_perm(t.operator_id, 'trips.manage')));
 
 create policy bookings_select on bookings for select to authenticated
-  using (customer_id = (select auth.uid())
-         or booked_by = (select auth.uid())
+  using (booked_by = (select auth.uid())
          or has_operator_perm(operator_id, 'bookings.view')
          or has_platform_perm('bookings.view_all'));
 create policy booking_seats_select on booking_seats for select to authenticated
@@ -434,52 +415,6 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
--- Reuse customer records by normalized phone or email while serializing concurrent inserts.
-create function public.find_or_create_customer(p_name text, p_phone text, p_email text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare
-  v_name text := nullif(trim(p_name), '');
-  v_phone text := nullif(trim(p_phone), '');
-  v_phone_key text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g'), '');
-  v_email text := nullif(lower(trim(p_email)), '');
-  v_key text;
-  v_matches uuid[];
-  v_customer uuid;
-begin
-  if v_name is null then raise exception 'customer name is required'; end if;
-
-  for v_key in
-    select lock_key from unnest(array[
-      case when v_phone_key is not null then 'phone:' || v_phone_key end,
-      case when v_email is not null then 'email:' || v_email end
-    ]) as locks(lock_key)
-    where lock_key is not null order by lock_key
-  loop
-    perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
-  end loop;
-
-  select array_agg(distinct c.id) into v_matches
-  from customers c
-  where (v_phone_key is not null and regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') = v_phone_key)
-     or (v_email is not null and lower(c.email) = v_email);
-
-  if coalesce(cardinality(v_matches), 0) > 1 then
-    raise exception 'customer phone and email belong to different records';
-  elsif cardinality(v_matches) = 1 then
-    v_customer := v_matches[1];
-    update customers set name = v_name,
-      phone = coalesce(v_phone, phone), email = coalesce(v_email, email)
-    where id = v_customer;
-    return v_customer;
-  end if;
-
-  insert into customers (name, phone, email)
-  values (v_name, v_phone, v_email)
-  returning id into v_customer;
-  return v_customer;
-end $$;
-
-revoke all on function public.find_or_create_customer(text,text,text) from public, anon, authenticated;
 create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
@@ -496,7 +431,7 @@ declare
   v_fare_count int;
   v_total numeric(10,2);
   v_channel booking_channel;
-  v_agent uuid; v_contact_customer uuid;
+  v_agent uuid;
   v_id uuid;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
@@ -565,13 +500,12 @@ begin
     v_channel := 'customer';
   end if;
 
-  v_contact_customer := public.find_or_create_customer(p_passenger_name, p_passenger_phone, null);
-
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
-                        service_date, booked_by, customer_id, agent_id, channel,
-                        status, total_amount, expires_at)
+                        service_date, booked_by, customer_name, customer_phone, customer_email,
+                        agent_id, channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
-          v_uid, v_contact_customer, v_agent, v_channel,
+          v_uid, nullif(trim(p_passenger_name), ''), nullif(trim(p_passenger_phone), ''), null,
+          v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
           case when v_channel = 'customer' then now() + interval '10 minutes' end)
@@ -630,7 +564,6 @@ declare
   v_stop_count int;
   v_fare_count int;
   v_total numeric(10,2);
-  v_customer uuid;
   v_id uuid;
 begin
   if p_seats is null or cardinality(p_seats) = 0 then raise exception 'no seats selected'; end if;
@@ -684,12 +617,12 @@ begin
     raise exception 'fare is not configured for every selected seat and route';
   end if;
 
-  v_customer := public.find_or_create_customer(p_customer_name, p_customer_phone, p_customer_email);
-
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id, service_date,
-                        booked_by, customer_id, channel, status, total_amount, expires_at)
+                        booked_by, customer_name, customer_phone, customer_email,
+                        channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
-          null, v_customer, 'customer', 'pending', v_total, now() + interval '10 minutes')
+          null, trim(p_customer_name), nullif(trim(p_customer_phone), ''), nullif(trim(p_customer_email), ''),
+          'customer', 'pending', v_total, now() + interval '10 minutes')
   returning id into v_id;
 
   begin

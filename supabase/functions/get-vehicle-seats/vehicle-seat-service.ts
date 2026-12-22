@@ -1,5 +1,6 @@
 import { passengerSeatCodes } from '../_shared/seat-layout.ts'
 import { dateInTimeZone, isOperatingOnDate } from '../_shared/recurrence.ts'
+import { VEHICLE_LAYOUT_IMAGE_BUCKET, vehicleImageUrl } from '../_shared/vehicle-images.ts'
 import type {
   BookingSeatRow,
   FareRow,
@@ -13,7 +14,6 @@ import type {
   VehicleSeatLayoutReader,
 } from './types.ts'
 
-const VEHICLE_LAYOUT_IMAGE_BUCKET = 'vehicle-layout-images'
 
 async function findVehicle(db: any, vehicleId: string): Promise<VehicleRow | null> {
   const { data, error } = await db.from('vehicles').select('id,plate_no,seat_count').eq('id', vehicleId).maybeSingle()
@@ -198,9 +198,7 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     const points = await loadLocationPoints(this.db, origin.location_id, destination.location_id)
     const storage = this.db.storage.from(VEHICLE_LAYOUT_IMAGE_BUCKET)
     const imageUrls = {
-      vehicle: layout.vehicle_image_path
-        ? storage.getPublicUrl(layout.vehicle_image_path).data.publicUrl
-        : null,
+      vehicle: vehicleImageUrl(this.db, layout.vehicle_image_path),
       seat: layout.seat_layout_image_path
         ? storage.getPublicUrl(layout.seat_layout_image_path).data.publicUrl
         : null,

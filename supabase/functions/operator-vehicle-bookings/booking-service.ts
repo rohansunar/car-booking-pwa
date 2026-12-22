@@ -1,7 +1,7 @@
 import type { BookingPage, OperatorVehicleBookingStore } from './types.ts'
 
 const BOOKING_COLUMNS =
-  'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_id,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
+  'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_name,customer_phone,customer_email,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
 const BOOKING_SEAT_COLUMNS = 'booking_id,seat_code,segment_no,active'
 
 type BookingRow = Record<string, any> & { trip: Record<string, unknown> }
@@ -92,12 +92,10 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
 
   private async enrich(rows: BookingRow[]): Promise<unknown[]> {
     if (!rows.length) return []
-    const customerIds = [...new Set(rows.map((row) => row.customer_id))]
     const stopIds = [...new Set(rows.flatMap((row) => [row.start_stop_id, row.end_stop_id]))]
     const bookingIds = rows.map((row) => row.id)
     const pointIds = [...new Set(rows.flatMap((row) => [row.pickup_point_id, row.dropoff_point_id].filter(Boolean)))]
-    const [customersResult, stopsResult, seatsResult, pointsResult] = await Promise.all([
-      this.db.from('customers').select('id,name,phone,email').in('id', customerIds),
+    const [stopsResult, seatsResult, pointsResult] = await Promise.all([
       this.db
         .from('trip_stops')
         .select('id,location_id,stop_order,arrives_at,departs_at,arrives_time,departs_time')
@@ -107,7 +105,6 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
         ? this.db.from('location_points').select('id,name').in('id', pointIds)
         : Promise.resolve({ data: [], error: null }),
     ])
-    if (customersResult.error) throw customersResult.error
     if (stopsResult.error) throw stopsResult.error
     if (seatsResult.error) throw seatsResult.error
     if (pointsResult.error) throw pointsResult.error
@@ -118,8 +115,6 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       : { data: [], error: null }
     if (locationsError) throw locationsError
 
-    const customersById = new Map<string, Record<string, any>>()
-    for (const customer of customersResult.data ?? []) customersById.set(customer.id, customer)
     const locationsById = new Map<string, Record<string, any>>()
     for (const location of locations ?? []) locationsById.set(location.id, location)
     const pointsById = new Map<string, Record<string, any>>()
@@ -166,7 +161,13 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       expires_at: row.expires_at,
       created_at: row.created_at,
       trip: row.trip,
-      customer: customersById.get(row.customer_id) ?? null,
+      customer: row.customer_name
+        ? {
+            name: row.customer_name,
+            phone: row.customer_phone ?? null,
+            email: row.customer_email ?? null,
+          }
+        : null,
       pickup: stopsById.get(row.start_stop_id) ?? null,
       dropoff: stopsById.get(row.end_stop_id) ?? null,
       pickup_point: pointsById.get(row.pickup_point_id) ?? null,

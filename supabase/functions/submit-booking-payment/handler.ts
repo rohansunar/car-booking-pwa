@@ -36,6 +36,7 @@ export async function handleSubmitBookingPayment(
     const booking = await writer.submit(parsed.data);
     return Response.json({
       booking_id: booking.id,
+      booking_number: String(booking.booking_number),
       booking_status: booking.status,
       payment_status: booking.payment_status,
     });

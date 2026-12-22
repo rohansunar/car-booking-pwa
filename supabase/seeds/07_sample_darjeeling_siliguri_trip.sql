@@ -1,6 +1,6 @@
 -- Search demo for Darjeeling -> Siliguri, departing two days after db reset.
--- db reset starts with no signed-up users, so create a local demo account and
--- its public profile/customer records when no profile is available.
+-- db reset starts with no signed-up users, so create a local demo auth account
+-- with display name and phone metadata when no operator is available.
 
 do $$
 declare
@@ -14,8 +14,8 @@ declare
   sonada_id uuid;
   sample_service_date date := (now() at time zone 'Asia/Kolkata')::date + 2;
 begin
-  select id into sample_owner_id
-  from public.profiles
+  select owner_id into sample_owner_id
+  from public.operators
   order by created_at, id
   limit 1;
 
@@ -39,28 +39,14 @@ begin
       '',
       now(),
       '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"Himalayan Valley Travels"}'::jsonb,
+      '{"display_name":"Himalayan Valley Travels","full_name":"Himalayan Valley Travels","phone":"9845010001"}'::jsonb,
       now(),
       now()
-    ) on conflict (id) do nothing;
+    ) on conflict (id) do update
+      set raw_user_meta_data = coalesce(auth.users.raw_user_meta_data, '{}'::jsonb) ||
+        '{"display_name":"Himalayan Valley Travels","full_name":"Himalayan Valley Travels","phone":"9845010001"}'::jsonb;
 
-    -- Local resets may not install an auth.users trigger, so ensure the demo
-    -- account's public records exist even when handle_new_user is not attached.
-    insert into public.profiles (id, full_name)
-    values ('10000000-0000-4000-8000-000000000001', 'Himalayan Valley Travels')
-    on conflict (id) do update set full_name = excluded.full_name;
-
-    insert into public.customers (id, name, email)
-    values ('10000000-0000-4000-8000-000000000001', 'RideBook Demo Owner', 'ridebook-demo-owner@local.test')
-    on conflict (id) do nothing;
-
-    select id into sample_owner_id
-    from public.profiles
-    where id = '10000000-0000-4000-8000-000000000001';
-
-    if sample_owner_id is null then
-      raise exception 'Could not create the local demo owner profile for the route search sample.';
-    end if;
+    sample_owner_id := '10000000-0000-4000-8000-000000000001';
   end if;
 
   insert into public.locations (id, name) values
@@ -161,14 +147,10 @@ begin
   ) as fares(from_stop_order, to_stop_order, seat_code, price)
   on conflict (trip_id, from_stop_order, to_stop_order, seat_code) do update set price = excluded.price;
 
-  insert into public.customers (id, name)
-  values ('90000000-0000-4000-8000-000000000001', 'Sample Seat Layout Booking')
-  on conflict (id) do update set name = excluded.name;
-
   -- Reserve 2A only from stop 2 onward to demonstrate partial-route availability.
   insert into public.bookings (
-    id, trip_id, operator_id, start_stop_id, end_stop_id, pickup_point_id, dropoff_point_id, service_date, booked_by, customer_id,
-    channel, status, total_amount
+    id, trip_id, operator_id, start_stop_id, end_stop_id, pickup_point_id, dropoff_point_id, service_date, booked_by,
+    customer_name, customer_phone, customer_email, channel, status, total_amount
   ) values (
     '80000000-0000-4000-8000-000000000001',
     '50000000-0000-4000-8000-000000000001',
@@ -179,7 +161,7 @@ begin
     '61000000-0000-4000-8000-000000000002',
     sample_service_date,
     sample_owner_id,
-    '90000000-0000-4000-8000-000000000001',
+    'Sample Seat Layout Booking', '9845010002', 'sample@local.test',
     'operator_staff', 'confirmed', 1200
   ) on conflict (id) do update
     set trip_id = excluded.trip_id, operator_id = excluded.operator_id,
@@ -188,7 +170,8 @@ begin
         dropoff_point_id = excluded.dropoff_point_id,
         service_date = excluded.service_date,
         booked_by = excluded.booked_by, channel = excluded.channel,
-        customer_id = excluded.customer_id, status = excluded.status,
+        customer_name = excluded.customer_name, customer_phone = excluded.customer_phone,
+        customer_email = excluded.customer_email, status = excluded.status,
         total_amount = excluded.total_amount, expires_at = null;
 
   update public.booking_seats

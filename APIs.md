@@ -29,6 +29,7 @@
       "vehicle_id": "40000000-0000-4000-8000-000000000001",
       "vehicle_name": "WB-73A-1001",
       "plate_no": "WB-73A-1001",
+      "vehicle_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/defaults/vehicle.jpg",
       "trip_origin": "Darjeeling",
       "trip_destination": "Siliguri",
       "trip_departs_at": "2026-12-06T00:30:00+00:00",
@@ -37,7 +38,9 @@
       "to_stop_order": 4,
       "travel_date": "2026-12-06",
       "travel_time_minutes": 270,
-      "available_seat_count": 4
+      "available_seat_count": 4,
+      "min_fare": 500,
+      "max_fare": 1750
     }
   ]
 }
@@ -49,7 +52,9 @@
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/get-vehicle-seats?vehicle_id=40000000-0000-4000-8000-000000000001&trip_id=50000000-0000-4000-8000-000000000001&from_stop_order=1&to_stop_order=4&travel_date=2026-12-06`
 
-The response includes vehicle and seat-layout details, stop IDs and location names for the selected segment, available seat statuses, and active `pickup_points` for the origin and `dropoff_points` for the destination. Pickup results include only `pickup`/`both` points; drop-off results include only `dropoff`/`both` points. Each option includes its ID and passenger-facing name.
+`vehicle_image_url` always has a value: when the layout has no vehicle photo, the default image (`defaults/vehicle.jpg`) is returned. `seat_layout_image_url` is `null` when no seat-layout image is uploaded. The response includes vehicle and seat-layout details, stop IDs and location names for the selected segment, available seat statuses, and active `pickup_points` for the origin and `dropoff_points` for the destination. Pickup results include only `pickup`/`both` points; drop-off results include only `dropoff`/`both` points. Each option includes its ID and passenger-facing name.
+
+`travel_date` cannot be in the past (Asia/Kolkata, matching `search-available-routes`); past dates return HTTP `400`.
 
 ```json
 {
@@ -60,7 +65,7 @@ The response includes vehicle and seat-layout details, stop IDs and location nam
     "plate_no": "WB-73A-1001",
     "seat_count": 5,
     "seat_rows": [["A1", "A2"]],
-    "vehicle_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/vehicle.webp",
+    "vehicle_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/defaults/vehicle.jpg",
     "seat_layout_image_url": "https://example.supabase.co/storage/v1/object/public/vehicle-layout-images/seats.webp",
     "from_stop_id": "51000000-0000-4000-8000-000000000001",
     "to_stop_id": "51000000-0000-4000-8000-000000000004",
@@ -69,6 +74,100 @@ The response includes vehicle and seat-layout details, stop IDs and location nam
     "seats": [{ "seat_code": "A1", "booked": false, "total_price": 500 }],
     "pickup_points": [{ "id": "61000000-0000-4000-8000-000000000004", "point_type": "both", "name": "Chowk Bazaar" }],
     "dropoff_points": [{ "id": "61000000-0000-4000-8000-000000000006", "point_type": "dropoff", "name": "Railway Station" }]
+  }
+}
+```
+
+## Booking Summary
+
+Public (no authentication) and read-only. Returns the review shown before a customer pays: the route, the named boarding and drop-off points, operator and seats, a server-computed fare breakdown and total, and the customer details. It reserves nothing and reads no stored customer data; `customer` only echoes what the caller sent (trimmed, email lowercased). Responses are sent with `Cache-Control: no-store`.
+
+It takes the same body as `create-booking` and applies the same rules, so a summary that loads can be booked.
+
+**Method:** `POST`
+
+**Endpoint:** `https://<project>.supabase.co/functions/v1/booking-summary`
+
+```json
+{
+  "trip_id": "50000000-0000-4000-8000-000000000001",
+  "pickup_stop_id": "70000000-0000-4000-8000-000000000001",
+  "dropoff_stop_id": "70000000-0000-4000-8000-000000000004",
+  "pickup_point_id": "61000000-0000-4000-8000-000000000004",
+  "dropoff_point_id": "61000000-0000-4000-8000-000000000002",
+  "travel_date": "2027-01-04",
+  "seat_codes": ["1A", "2A", "2B"],
+  "customer_name": "Asha Rao",
+  "customer_phone": "9845012345",
+  "customer_email": "asha@example.com"
+}
+```
+
+**Response `200`:**
+
+```json
+{
+  "summary": {
+    "trip_id": "50000000-0000-4000-8000-000000000001",
+    "travel_date": "2027-01-04",
+    "origin": "Darjeeling",
+    "destination": "Siliguri",
+    "departs_at": "2027-01-04T00:30:00.000Z",
+    "arrives_at": "2027-01-04T05:00:00.000Z",
+    "duration_minutes": 270,
+    "pickup_point": { "id": "61000000-0000-4000-8000-000000000004", "name": "Chowk Bazaar" },
+    "dropoff_point": { "id": "61000000-0000-4000-8000-000000000002", "name": "NJP Railway Station" },
+    "operator": { "name": "Himalayan Valley Travels" },
+    "vehicle": { "name": "Swift Desire", "plate_no": "WB-73A-1001" },
+    "seats": { "count": 3, "codes": ["1A", "2A", "2B"] },
+    "fare_breakdown": {
+      "currency": "INR",
+      "items": [
+        { "seat_code": "1A", "amount": 1600 },
+        { "seat_code": "2A", "amount": 1750 },
+        { "seat_code": "2B", "amount": 1600 }
+      ],
+      "total": 4950
+    },
+    "customer": { "name": "Asha Rao", "phone": "9845012345", "email": "asha@example.com" }
+  }
+}
+```
+
+`origin`/`destination` are the location names of the passenger's pickup and drop-off stops, and `departs_at`/`arrives_at` are the times at those stops (`null` when a stop has no time). `operator.name` is `null` if the operator has no name. Seat codes are returned in seat order. The fare is the seat fare for the exact pickup/drop-off stop pair; no taxes or fees are added.
+
+**Errors:** `400` invalid body, duplicate seats, invalid stop order, or a boarding/drop-off point that is inactive, of the wrong type, or at the wrong location. `404` trip not found. `409` the trip is not scheduled, does not run on that date, has already departed, a seat is not bookable or already booked, or a fare is not configured. `405` for any method other than `POST`.
+
+## Operator Profile
+
+Requires a bearer token belonging to an active operator member. `GET` returns the operator profile; `POST` updates `display_name`, `phone`, and `upi_id` (email is read-only and comes from the auth account). Display name and phone are stored in `auth.users.raw_user_meta_data` (`display_name`, `phone`); UPI ID stays in `public.operators.upi_id`. `GET` is available to active members; `POST` requires the `operator.manage` permission.
+
+**Method:** `GET` or `POST`
+
+**Endpoint:** `https://<project>.supabase.co/functions/v1/operator-profile`
+
+**POST body:**
+
+```json
+{
+  "display_name": "Himalayan Valley Travels",
+  "phone": "9845010001",
+  "upi_id": "owner@bank"
+}
+```
+
+**Response `200`:**
+
+```json
+{
+  "operator": {
+    "id": "20000000-0000-4000-8000-000000000001",
+    "display_name": "Himalayan Valley Travels",
+    "phone": "9845010001",
+    "upi_id": "owner@bank",
+    "status": "approved",
+    "created_at": "2026-12-20T00:00:00.000Z",
+    "email": "owner@example.com"
   }
 }
 ```
@@ -127,6 +226,17 @@ All requests require a valid bearer token for an active platform member assigned
 - `PATCH?layout_id=<layout_uuid>` updates supplied `name`, `seat_count`, `seat_rows`, and/or image file fields.
 - `DELETE?layout_id=<layout_uuid>` deletes an unused layout and its uploaded images. Layouts referenced by vehicles cannot be deleted.
 
+Images are stored in the public `vehicle-layout-images` bucket (JPEG, PNG or WebP, up to 5 MB each). Replacing an image on PATCH deletes the old file. When a layout has no vehicle photo, `vehicle_image_url` points at the default image `defaults/vehicle.jpg`.
+
+**Default image setup:** the default must be uploaded once per environment, from a JPEG file:
+
+```bash
+SUPABASE_URL=<project url> SUPABASE_SERVICE_ROLE_KEY=<service role key> \
+  node supabase/scripts/upload-default-vehicle-image.mjs <path-to-jpeg>
+```
+
+The service role key is read from the environment only and must never be committed.
+
 ## Admin Vehicles
 
 All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Admins can change vehicle status to `draft`, `pending`, `approved`, `active`, or `suspended`. Vehicle layout changes update `seat_count` from the selected layout. The vehicle must remain with its current operator.
@@ -155,11 +265,11 @@ The response includes the updated vehicle. A layout change derives `seat_count` 
 
 The same endpoint supports server-paginated full records for the Operators, Vehicles, and Bookings admin sections. Set `resource` to `operators`, `vehicles`, or `bookings`; `page` defaults to `1` and `page_size` defaults to `10` (maximum `100`). The response includes `records`, `total`, `page`, `page_size`, and `total_pages`.
 
-Booking records include a unique sequence-backed `booking_number`, along with readable passenger, operator, route, schedule, vehicle, seat, pickup point, drop-off point, and payment details for the admin bookings view.
+Booking records include a unique 8-character alphanumeric `booking_number` (the customer-facing booking reference; letters A-Z and digits 2-9, no look-alike characters), along with readable passenger, operator, route, schedule, vehicle, seat, pickup point, drop-off point, and payment details for the admin bookings view.
 
 `location_points` stores reusable pickup/drop-off points under a broader `locations` row. Existing bookings may have null point IDs; new booking functions require `pickup_point_id` and `dropoff_point_id` and validate that they belong to the selected start/end stop locations and support the matching point type.
 
-For paginated bookings, optional filters are `booking_number` (numeric or `RB-` prefixed booking number), `created_from` and `created_before` (ISO timestamps, with the upper bound exclusive), `service_date` (`YYYY-MM-DD`), and `payment_status` (`not_submitted`, `submitted`, `verified`, or `rejected`). Filters are applied before pagination and total counts.
+For paginated bookings, optional filters are `booking_number` (the 8-character booking reference, case-insensitive), `created_from` and `created_before` (ISO timestamps, with the upper bound exclusive), `service_date` (`YYYY-MM-DD`), and `payment_status` (`not_submitted`, `submitted`, `verified`, or `rejected`). Filters are applied before pagination and total counts.
 
 Example: `GET /functions/v1/platform-admin-dashboard?resource=bookings&page=2&page_size=25`
 
@@ -397,7 +507,7 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
   "bookings": [
     {
       "id": "80000000-0000-4000-8000-000000000001",
-      "booking_number": 10001,
+      "booking_number": "7K3M9Q2X",
       "trip_id": "50000000-0000-4000-8000-000000000001",
       "operator_id": "20000000-0000-4000-8000-000000000001",
       "service_date": "2026-12-10",
@@ -498,7 +608,74 @@ Use `confirm` to change `payment_status` from `submitted` to `verified`, or `rej
 ```json
 {
     "booking_id": "2bba7587-d2dd-49e2-b0b3-58b75d0b69f1",
+    "booking_number": "7K3M9Q2X",
     "booking_status": "confirmed",
     "payment_status": "submitted"
 }
+```
+
+## Booking Payment
+
+Returns the UPI payment request for a held guest booking: the amount to pay (the booking's stored total), the operator's UPI ID, a `upi://pay` URI and a QR code of that URI as an SVG document. Nothing is written. Fails with 409 once the seat hold has expired or the booking is no longer awaiting payment.
+
+**Method:** `GET`
+
+**Endpoint:** https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/booking-payment?booking_id=2bba7587-d2dd-49e2-b0b3-58b75d0b69f1
+
+**Response**
+```json
+{
+    "booking_id": "2bba7587-d2dd-49e2-b0b3-58b75d0b69f1",
+    "amount": "1200.00",
+    "currency": "INR",
+    "payee_name": "Operator Owner Name",
+    "upi_id": "operator@okaxis",
+    "upi_uri": "upi://pay?pa=operator%40okaxis&pn=Operator%20Owner%20Name&am=1200.00&cu=INR&tn=WAYO%20booking%207K3M9Q2X&tr=WAYO7K3M9Q2X",
+    "qr_svg": "<svg ...>...</svg>",
+    "expires_at": "2026-12-20T09:10:00.000Z"
+}
+```
+
+## Find Booking
+
+Public and read-only. Looks up a booking by its customer-facing 8-character booking reference (case-insensitive; excludes look-alike characters 0, O, 1 and I). Returns the booking status, payment status, trip, seats, pickup/drop-off point, operator, vehicle and total. No customer name, phone or email is returned. Responses are sent with `Cache-Control: no-store`.
+
+**Method:** `GET`
+
+**Endpoint:** `https://<project>.supabase.co/functions/v1/find-booking?reference=7K3M9Q2X`
+
+**Response `200`:**
+
+```json
+{
+  "booking": {
+    "id": "2bba7587-d2dd-49e2-b0b3-58b75d0b69f1",
+    "booking_number": "7K3M9Q2X",
+    "status": "confirmed",
+    "payment_status": "submitted",
+    "total_amount": 1200,
+    "service_date": "2027-01-04",
+    "trip": {
+      "trip_id": "50000000-0000-4000-8000-000000000001",
+      "origin": "Darjeeling",
+      "destination": "Siliguri",
+      "departs_at": "2027-01-04T00:30:00.000Z",
+      "arrives_at": "2027-01-04T05:00:00.000Z",
+      "duration_minutes": 270,
+      "operator": { "name": "Himalayan Valley Travels" },
+      "vehicle": { "name": "Swift Desire", "plate_no": "WB-73A-1001" }
+    },
+    "seats": { "count": 1, "codes": ["2A"] },
+    "pickup_point": { "id": "61000000-0000-4000-8000-000000000004", "name": "Chowk Bazaar" },
+    "dropoff_point": { "id": "61000000-0000-4000-8000-000000000002", "name": "NJP Railway Station" },
+    "payment": {
+      "transaction_id": "123456789012"
+    }
+  }
+}
+```
+
+**Errors:** `400` missing or invalid booking reference. `404` booking not found. `405` for any method other than `GET`. `500` unexpected lookup failure.
+
+## Operator Trip Stops
 ```

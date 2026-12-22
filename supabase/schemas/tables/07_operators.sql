@@ -2,7 +2,7 @@
 create table public.operators (
   id         uuid primary key default gen_random_uuid(),
   upi_id     text,
-  owner_id   uuid not null references public.profiles(id),
+  owner_id   uuid not null references auth.users(id),
   status     operator_status not null default 'pending',
   created_at timestamptz not null default now()
 );
