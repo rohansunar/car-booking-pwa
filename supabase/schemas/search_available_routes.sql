@@ -39,7 +39,7 @@ language sql stable security invoker set search_path = public as $$
       pair.vehicle_name,
       pair.plate_no,
       pair.vehicle_image_path,
-      pair.vehicle_seat_count,
+      pair.vehicle_layout_id,
       pair.trip_origin,
       pair.trip_destination,
       pair.operating_days,
@@ -72,7 +72,7 @@ language sql stable security invoker set search_path = public as $$
       route.vehicle_name,
       route.plate_no,
       route.vehicle_image_path,
-      route.vehicle_seat_count,
+      route.vehicle_layout_id,
       route.trip_origin,
       route.trip_destination,
       route.operating_days,
@@ -113,7 +113,7 @@ language sql stable security invoker set search_path = public as $$
       public.search_route_available_seats(
         route.trip_id,
         route.service_date,
-        route.vehicle_seat_count,
+        route.vehicle_layout_id,
         route.pickup_order,
         route.dropoff_order
       ) as available_seat_count

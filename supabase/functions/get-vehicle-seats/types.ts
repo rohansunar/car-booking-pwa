@@ -1,13 +1,13 @@
 export type VehicleRow = {
   id: string
   plate_no: string
-  seat_count: number
+  vehicle_layout_id: string
 }
 
 export type SeatLayoutRow = {
   name: string
   seat_count: number
-  seat_rows: unknown
+  seat_map: unknown
   vehicle_image_path: string | null
   seat_layout_image_path: string | null
 }
@@ -53,7 +53,10 @@ export type VehicleSeatLayout = {
   vehicle_name: string
   plate_no: string
   seat_count: number
-  seat_rows: unknown
+  /** Rows of seat codes for older clients; "D" marks the driver. */
+  seat_rows: string[][]
+  /** Full seat map: cells with seat position and facing. */
+  seat_map: unknown
   /** Public URL; the default image is used when the layout has no photo. */
   vehicle_image_url: string
   seat_layout_image_url: string | null

@@ -102,12 +102,12 @@ begin
   on conflict (id) do update
     set owner_id = excluded.owner_id, status = excluded.status;
 
-  insert into public.vehicles (id, operator_id, plate_no, status, seat_count, vehicle_layout_id)
-  values ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'WB-73A-1001', 'active', 5,
-    (select id from public.vehicle_layouts where seat_count = 5))
+  insert into public.vehicles (id, operator_id, plate_no, status, vehicle_layout_id)
+  values ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'WB-73A-1001', 'active',
+    (select id from public.vehicle_layouts where name = 'Swift Desire' and operator_id is null))
   on conflict (id) do update
     set operator_id = excluded.operator_id, plate_no = excluded.plate_no, status = excluded.status,
-        seat_count = excluded.seat_count, vehicle_layout_id = excluded.vehicle_layout_id;
+        vehicle_layout_id = excluded.vehicle_layout_id;
 
   insert into public.trips (
     id, operator_id, vehicle_id,

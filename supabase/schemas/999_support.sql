@@ -467,12 +467,10 @@ begin
     where not exists (
       select 1
       from vehicles v
-      join vehicle_layouts vl on vl.seat_count = v.seat_count
-      cross join lateral jsonb_array_elements(vl.seat_rows) as layout_row(row_json)
-      cross join lateral jsonb_array_elements_text(layout_row.row_json) as layout_seat(seat_code)
+      join vehicle_layouts vl on vl.id = v.vehicle_layout_id
+      cross join lateral public.layout_seat_codes(vl.seat_map) as layout_seat(seat_code)
       where v.id = v_trip.vehicle_id
         and layout_seat.seat_code = selected.seat_code
-        and layout_seat.seat_code <> 'D'
     )
   ) then raise exception 'one or more selected seats are not bookable'; end if;
 
@@ -596,11 +594,9 @@ begin
     select 1 from unnest(p_seats) as selected(seat_code)
     where not exists (
       select 1 from vehicles v
-      join vehicle_layouts vl on vl.seat_count = v.seat_count
-      cross join lateral jsonb_array_elements(vl.seat_rows) as layout_row(row_json)
-      cross join lateral jsonb_array_elements_text(layout_row.row_json) as layout_seat(seat_code)
+      join vehicle_layouts vl on vl.id = v.vehicle_layout_id
+      cross join lateral public.layout_seat_codes(vl.seat_map) as layout_seat(seat_code)
       where v.id = v_trip.vehicle_id and layout_seat.seat_code = selected.seat_code
-        and layout_seat.seat_code <> 'D'
     )
   ) then raise exception 'one or more selected seats are not bookable'; end if;
 

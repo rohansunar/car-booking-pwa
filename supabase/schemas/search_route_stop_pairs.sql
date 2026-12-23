@@ -8,7 +8,7 @@ select
   t.vehicle_id,
   layout.name as vehicle_name,
   vehicle.plate_no,
-  vehicle.seat_count as vehicle_seat_count,
+  layout.seat_count as vehicle_seat_count,
   pickup_location.name as trip_origin,
   dropoff_location.name as trip_destination,
   (select coalesce(first_stop.departs_time, first_stop.arrives_time)
@@ -29,7 +29,8 @@ select
   dropoff.departs_at as dropoff_departs_at,
   dropoff.arrives_time as dropoff_arrives_time,
   dropoff.departs_time as dropoff_departs_time,
-  layout.vehicle_image_path
+  layout.vehicle_image_path,
+  layout.id as vehicle_layout_id
 from public.trips t
 join public.operators operator_row on operator_row.id = t.operator_id
 join public.vehicles vehicle on vehicle.id = t.vehicle_id

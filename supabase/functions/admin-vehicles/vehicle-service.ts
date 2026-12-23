@@ -1,3 +1,4 @@
+import { LAYOUT_SEAT_COUNT_EMBED, withSeatCount } from "../_shared/seat-layout.ts";
 import type {
   AdminVehicleFields,
   AdminVehicleStore,
@@ -5,7 +6,7 @@ import type {
 } from "./types.ts";
 
 const VEHICLE_COLUMNS =
-  "id,operator_id,plate_no,status,seat_count,vehicle_layout_id";
+  `id,operator_id,plate_no,status,vehicle_layout_id,${LAYOUT_SEAT_COUNT_EMBED}`;
 
 export class AdminVehicleService implements AdminVehicleStore {
   constructor(private readonly db: any) {}
@@ -51,7 +52,7 @@ export class AdminVehicleService implements AdminVehicleStore {
     const { data, error } = await this.db
       .from("vehicles")
       .select(
-        "id,operator_id,plate_no,status,seat_count,vehicle_layout_id,operator:operators!vehicles_operator_id_fkey(owner_id)",
+        `id,operator_id,plate_no,status,vehicle_layout_id,${LAYOUT_SEAT_COUNT_EMBED},operator:operators!vehicles_operator_id_fkey(owner_id)`,
       )
       .order("plate_no");
     if (error) throw error;
@@ -68,7 +69,7 @@ export class AdminVehicleService implements AdminVehicleStore {
           operator_name: ownerId ? owners.get(ownerId) ?? null : null,
           plate_no: vehicle.plate_no,
           status: vehicle.status,
-          seat_count: vehicle.seat_count,
+          seat_count: vehicle.layout?.seat_count ?? null,
           vehicle_layout_id: vehicle.vehicle_layout_id,
         };
       }),
@@ -164,28 +165,23 @@ export class AdminVehicleService implements AdminVehicleStore {
     vehicleId: string,
     fields: AdminVehicleFields,
   ): Promise<unknown | null> {
-    let seatCount: number | undefined;
     if (fields.vehicle_layout_id) {
       const { data: layout, error: layoutError } = await this.db
         .from("vehicle_layouts")
-        .select("seat_count")
+        .select("id")
         .eq("id", fields.vehicle_layout_id)
         .maybeSingle();
       if (layoutError) throw layoutError;
       if (!layout) throw { code: "INVALID_VEHICLE_LAYOUT" };
-      seatCount = layout.seat_count;
     }
 
     const { data, error } = await this.db
       .from("vehicles")
-      .update({
-        ...fields,
-        ...(seatCount === undefined ? {} : { seat_count: seatCount }),
-      })
+      .update(fields)
       .eq("id", vehicleId)
       .select(VEHICLE_COLUMNS)
       .maybeSingle();
     if (error) throw error;
-    return data;
+    return data ? withSeatCount(data) : null;
   }
 }

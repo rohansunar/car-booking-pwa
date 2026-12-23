@@ -1,4 +1,4 @@
-import { passengerSeatCodes } from '../_shared/seat-layout.ts'
+import { legacySeatRows, passengerSeatCodes } from '../_shared/seat-layout.ts'
 import { dateInTimeZone, isOperatingOnDate } from '../_shared/recurrence.ts'
 import { VEHICLE_LAYOUT_IMAGE_BUCKET, vehicleImageUrl } from '../_shared/vehicle-images.ts'
 import type {
@@ -16,7 +16,7 @@ import type {
 
 
 async function findVehicle(db: any, vehicleId: string): Promise<VehicleRow | null> {
-  const { data, error } = await db.from('vehicles').select('id,plate_no,seat_count').eq('id', vehicleId).maybeSingle()
+  const { data, error } = await db.from('vehicles').select('id,plate_no,vehicle_layout_id').eq('id', vehicleId).maybeSingle()
   if (error) throw error
   return data
 }
@@ -45,11 +45,11 @@ async function findOneTimeTripDate(db: any, tripId: string, timeZone: string): P
   return departure ? dateInTimeZone(departure, timeZone) : null
 }
 
-async function findSeatLayout(db: any, seatCount: number): Promise<SeatLayoutRow | null> {
+async function findSeatLayout(db: any, layoutId: string): Promise<SeatLayoutRow | null> {
   const { data, error } = await db
     .from('vehicle_layouts')
-    .select('name,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path')
-    .eq('seat_count', seatCount)
+    .select('name,seat_count,seat_map,vehicle_image_path,seat_layout_image_path')
+    .eq('id', layoutId)
     .maybeSingle()
   if (error) throw error
   return data
@@ -125,13 +125,13 @@ function indexSeatFares(fares: FareRow[]): Map<string, number> {
 
 // Any active booking in the selected range makes that seat unavailable.
 export function buildConsolidatedSeatStatuses(
-  seatRows: unknown,
+  seatMap: unknown,
   bookings: BookingSeatRow[],
   fares: FareRow[],
 ): SeatStatus[] {
   const bookedSeats = new Set(bookings.map((booking) => booking.seat_code))
   const faresBySeat = indexSeatFares(fares)
-  return passengerSeatCodes(seatRows).map((seatCode) => ({
+  return passengerSeatCodes(seatMap).map((seatCode) => ({
     seat_code: seatCode,
     booked: bookedSeats.has(seatCode),
     total_price: faresBySeat.get(seatCode) ?? null,
@@ -160,14 +160,15 @@ function createVehicleSeatLayout(
     vehicle_name: layout.name,
     plate_no: vehicle.plate_no,
     seat_count: layout.seat_count,
-    seat_rows: layout.seat_rows,
+    seat_rows: legacySeatRows(layout.seat_map),
+    seat_map: layout.seat_map,
     vehicle_image_url: imageUrls.vehicle,
     seat_layout_image_url: imageUrls.seat,
     from_stop_id: origin.id,
     to_stop_id: destination.id,
     origin_name: origin.location.name,
     destination_name: destination.location.name,
-    seats: buildConsolidatedSeatStatuses(layout.seat_rows, bookings, fares),
+    seats: buildConsolidatedSeatStatuses(layout.seat_map, bookings, fares),
     pickup_points: pickupPoints,
     dropoff_points: dropoffPoints,
   }
@@ -188,7 +189,7 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     if (trip.operating_days === null) {
       if (await findOneTimeTripDate(this.db, tripId, trip.time_zone) !== serviceDate) return null
     } else if (!isOperatingOnDate(trip, serviceDate)) return null
-    const layout = await findSeatLayout(this.db, vehicle.seat_count)
+    const layout = await findSeatLayout(this.db, vehicle.vehicle_layout_id)
     if (!layout) return null
     const { stops, bookings, fares } = await loadTripRangeRows(this.db, tripId, from, to, serviceDate)
     if (!isCompleteStopRange(stops, from, to)) return null

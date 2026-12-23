@@ -1,7 +1,7 @@
 export type VehicleLayoutFields = {
   name: string;
   seat_count: number;
-  seat_rows: unknown[][];
+  seat_map: unknown;
 };
 
 export type LayoutImages = {

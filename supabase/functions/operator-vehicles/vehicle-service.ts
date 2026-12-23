@@ -1,7 +1,9 @@
 import type { OperatorVehicleStore, VehicleInput } from "./types.ts";
 
+import { LAYOUT_SEAT_COUNT_EMBED, withSeatCount } from "../_shared/seat-layout.ts";
+
 const VEHICLE_COLUMNS =
-  "id,operator_id,plate_no,status,seat_count,vehicle_layout_id";
+  `id,operator_id,plate_no,status,vehicle_layout_id,${LAYOUT_SEAT_COUNT_EMBED}`;
 
 export class OperatorVehicleService implements OperatorVehicleStore {
   constructor(private readonly db: any) {}
@@ -38,7 +40,7 @@ export class OperatorVehicleService implements OperatorVehicleStore {
       .eq("operator_id", operatorId)
       .order("plate_no");
     if (error) throw error;
-    return data ?? [];
+    return (data ?? []).map(withSeatCount);
   }
 
   async getOperatorId(userId: string): Promise<string | null> {
@@ -65,42 +67,29 @@ export class OperatorVehicleService implements OperatorVehicleStore {
     return data?.operator_id ?? null;
   }
 
+  // A missing layout fails the vehicle_layout_id foreign key (23503).
   async create(input: VehicleInput): Promise<unknown> {
-    const { data: layout, error: layoutError } = await this.db
-      .from("vehicle_layouts")
-      .select("seat_count")
-      .eq("id", input.vehicle_layout_id)
-      .maybeSingle();
-    if (layoutError) throw layoutError;
-    if (!layout) throw { code: "23503" };
     const { data, error } = await this.db
       .from("vehicles")
-      .insert({ ...input, seat_count: layout.seat_count })
+      .insert(input)
       .select(VEHICLE_COLUMNS)
       .single();
     if (error) throw error;
-    return data;
+    return withSeatCount(data);
   }
 
   async update(
     vehicleId: string,
     input: Pick<VehicleInput, "plate_no" | "vehicle_layout_id" | "status">,
   ): Promise<unknown | null> {
-    const { data: layout, error: layoutError } = await this.db
-      .from("vehicle_layouts")
-      .select("seat_count")
-      .eq("id", input.vehicle_layout_id)
-      .maybeSingle();
-    if (layoutError) throw layoutError;
-    if (!layout) throw { code: "23503" };
     const { data, error } = await this.db
       .from("vehicles")
-      .update({ ...input, seat_count: layout.seat_count })
+      .update(input)
       .eq("id", vehicleId)
       .select(VEHICLE_COLUMNS)
       .maybeSingle();
     if (error) throw error;
-    return data;
+    return data ? withSeatCount(data) : null;
   }
 
   async remove(vehicleId: string): Promise<boolean> {

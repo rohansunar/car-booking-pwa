@@ -1,4 +1,4 @@
-import { passengerSeatCodes } from "../_shared/seat-layout.ts";
+import { legacySeatRows, passengerSeatCodes } from "../_shared/seat-layout.ts";
 import type {
   OperatorTripFareStore,
   TripFareContext,
@@ -41,7 +41,7 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     ] = await Promise.all([
       this.db
         .from("vehicle_layouts")
-        .select("id,seat_count,seat_rows")
+        .select("id,seat_count,seat_map")
         .eq("id", vehicle.vehicle_layout_id)
         .maybeSingle(),
       this.db
@@ -54,8 +54,8 @@ export class OperatorTripFareService implements OperatorTripFareStore {
     if (stopsError) throw stopsError;
     return {
       operator_id: trip.operator_id,
-      seat_codes: passengerSeatCodes(layout?.seat_rows),
-      seat_rows: layout?.seat_rows ?? [],
+      seat_codes: passengerSeatCodes(layout?.seat_map),
+      seat_rows: legacySeatRows(layout?.seat_map),
       layout: layout ?? null,
       stop_orders: (stops ?? []).map(
         (stop: { stop_order: number }) => stop.stop_order,

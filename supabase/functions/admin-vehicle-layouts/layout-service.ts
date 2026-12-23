@@ -10,7 +10,7 @@ import type {
 
 const BUCKET = VEHICLE_LAYOUT_IMAGE_BUCKET;
 const LAYOUT_COLUMNS =
-  "id,name,seat_count,seat_rows,vehicle_image_path,seat_layout_image_path";
+  "id,name,seat_count,seat_map,vehicle_image_path,seat_layout_image_path";
 
 export class AdminVehicleLayoutService implements AdminVehicleLayoutStore {
   constructor(private readonly db: any) {}

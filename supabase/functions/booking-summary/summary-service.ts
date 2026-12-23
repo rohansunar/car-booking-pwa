@@ -132,7 +132,7 @@ export class BookingSummaryService implements BookingSummaryReader {
       this.db.rpc("user_display_name", { p_user_id: operatorRow.owner_id }),
       this.db
         .from("vehicle_layouts")
-        .select("name,seat_rows")
+        .select("name,seat_map")
         .eq("id", vehicleRow.vehicle_layout_id)
         .maybeSingle(),
       this.db
@@ -164,7 +164,7 @@ export class BookingSummaryService implements BookingSummaryReader {
 
     const layoutRow = must(layout);
     if (!layoutRow) throw new SummaryError(404, "Vehicle layout not found.");
-    const bookable = new Set(passengerSeatCodes(layoutRow.seat_rows));
+    const bookable = new Set(passengerSeatCodes(layoutRow.seat_map));
     if (codes.some((code) => !bookable.has(code)))
       throw new SummaryError(409, "One or more selected seats are not bookable.");
 

@@ -1,3 +1,4 @@
+import { LAYOUT_SEAT_COUNT_EMBED, withSeatCount } from '../_shared/seat-layout.ts'
 import type {
   AdminRecordResource,
   AdminRecordsPage,
@@ -59,7 +60,7 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
         .limit(8),
       this.db
         .from('vehicles')
-        .select('id,plate_no,status,seat_count,operator:operators!inner(id,owner_id)')
+        .select(`id,plate_no,status,${LAYOUT_SEAT_COUNT_EMBED},operator:operators!inner(id,owner_id)`)
         .order('plate_no')
         .limit(8),
       this.db
@@ -85,7 +86,7 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
     )
     const vehicleRows = await Promise.all(
       (vehicles.data ?? []).map(async (vehicle: any) => {
-        const { operator, ...row } = vehicle
+        const { operator, ...row } = withSeatCount(vehicle)
         return {
           ...row,
           operator: {
@@ -140,7 +141,7 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
         this.db
           .from('vehicles')
           .select(
-            'id,operator_id,plate_no,status,seat_count,vehicle_layout_id,operator:operators!inner(id,owner_id)',
+            `id,operator_id,plate_no,status,vehicle_layout_id,${LAYOUT_SEAT_COUNT_EMBED},operator:operators!inner(id,owner_id)`,
             { count: 'exact' },
           )
           .order('plate_no')
@@ -175,7 +176,7 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
     }
     const { data, error, count } = await query
     if (error) throw error
-    const rows = data ?? []
+    const rows: any[] = resource === 'vehicles' ? (data ?? []).map((row: any) => withSeatCount(row)) : (data ?? [])
     let records: unknown[] = rows
     if (resource === 'operators') {
       records = await Promise.all(

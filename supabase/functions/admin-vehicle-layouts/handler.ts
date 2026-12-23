@@ -21,11 +21,6 @@ function databaseError(error: unknown, method: string): Response {
     typeof error === "object" && error !== null && "code" in error
       ? String(error.code)
       : "";
-  if (code === "23505")
-    return json(
-      { error: "A layout with this seat_count already exists." },
-      409,
-    );
   if (code === "23503")
     return json(
       { error: "This layout is assigned to one or more vehicles." },
@@ -151,11 +146,11 @@ function parseFields(form: FormData): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
   if (form.has("name")) fields.name = form.get("name");
   if (form.has("seat_count")) fields.seat_count = form.get("seat_count");
-  if (form.has("seat_rows")) {
+  if (form.has("seat_map")) {
     try {
-      fields.seat_rows = JSON.parse(String(form.get("seat_rows")));
+      fields.seat_map = JSON.parse(String(form.get("seat_map")));
     } catch {
-      fields.seat_rows = null;
+      fields.seat_map = null;
     }
   }
   return fields;
