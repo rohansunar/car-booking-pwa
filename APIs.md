@@ -237,6 +237,16 @@ SUPABASE_URL=<project url> SUPABASE_SERVICE_ROLE_KEY=<service role key> \
 
 The service role key is read from the environment only and must never be committed.
 
+## Admin Settings
+
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Settings are integer operational values (1–120) stored in `setting`.
+
+- `GET /functions/v1/admin-settings` returns `{ "settings": [{ "key", "int_value", "updated_at" }] }`.
+- `POST /functions/v1/admin-settings` creates a setting with body `{ "key": "booking_hold_minutes", "int_value": 5 }`. Duplicate keys return HTTP `409`.
+- `PATCH /functions/v1/admin-settings?key=booking_hold_minutes` updates `int_value` with body `{ "int_value": 7 }` and refreshes `updated_at`.
+
+`key` must start with a lowercase letter and use lowercase letters, numbers, or underscores (max 64 characters). `int_value` must be a whole number between 1 and 120. `booking_hold_minutes` controls how long customer seats are held while paying.
+
 ## Admin Vehicles
 
 All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Admins can change vehicle status to `draft`, `pending`, `approved`, `active`, or `suspended`. Vehicle layout changes update `seat_count` from the selected layout. The vehicle must remain with its current operator.

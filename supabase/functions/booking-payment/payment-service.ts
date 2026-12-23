@@ -1,5 +1,6 @@
 import QRCode from "qrcode";
 import { buildUpiUri, formatUpiAmount, isValidVpa } from "./upi.ts";
+import { readBookingHoldMinutes } from "../_shared/booking-hold.ts";
 import {
   PaymentError,
   type BookingPayment,
@@ -30,9 +31,13 @@ export class BookingPaymentService implements BookingPaymentReader {
         .maybeSingle(),
     );
     if (!booking || booking.booked_by !== null) throw new PaymentError(404, "Guest booking not found.");
+    // Expiry is checked first: the release job cancels expired holds.
+    const expired = booking.expires_at !== null && new Date(booking.expires_at).getTime() <= Date.now();
+    if (booking.payment_status === "not_submitted" && expired)
+      throw new PaymentError(409, "Your seat hold has expired. Please start again.");
     if (booking.status !== "pending" || booking.payment_status !== "not_submitted")
       throw new PaymentError(409, "This booking is no longer awaiting payment.");
-    if (!booking.expires_at || new Date(booking.expires_at).getTime() <= Date.now())
+    if (!booking.expires_at)
       throw new PaymentError(409, "Your seat hold has expired. Please start again.");
 
     const operator = must(
@@ -74,6 +79,7 @@ export class BookingPaymentService implements BookingPaymentReader {
       upi_uri: uri,
       qr_svg: qrSvg,
       expires_at: new Date(booking.expires_at).toISOString(),
+      hold_minutes: await readBookingHoldMinutes(this.db),
     };
   }
 }

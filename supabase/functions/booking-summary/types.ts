@@ -31,6 +31,8 @@ export type BookingSummary = {
     items: { seat_code: string; amount: number }[];
     total: number;
   };
+  /** How long seats stay held once the booking is created. */
+  hold_minutes: number;
   customer: { name: string; phone: string; email: string };
 };
 

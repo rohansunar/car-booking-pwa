@@ -35,6 +35,19 @@ export class OperatorTripService implements OperatorTripStore {
     return data?.operator_id ?? null;
   }
 
+  async getTripScheduleType(
+    tripId: string,
+  ): Promise<"once" | "recurring" | null> {
+    const { data, error } = await this.db
+      .from("trips")
+      .select("operating_days")
+      .eq("id", tripId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return data.operating_days === null ? "once" : "recurring";
+  }
+
   async authorize(userId: string, operatorId: string): Promise<boolean> {
     // Require both active membership and the operator-scoped trip permission.
     const { data: member, error: memberError } = await this.db

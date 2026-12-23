@@ -104,7 +104,7 @@ begin
 
   insert into public.vehicles (id, operator_id, plate_no, status, vehicle_layout_id)
   values ('40000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'WB-73A-1001', 'active',
-    (select id from public.vehicle_layouts where name = 'Swift Desire' and operator_id is null))
+    (select id from public.vehicle_layouts where name = 'Swift Desire'))
   on conflict (id) do update
     set operator_id = excluded.operator_id, plate_no = excluded.plate_no, status = excluded.status,
         vehicle_layout_id = excluded.vehicle_layout_id;

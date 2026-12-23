@@ -12,6 +12,7 @@ export interface OperatorTripStore {
   getUserId(token: string): Promise<string | null>;
   getVehicleOperatorId(vehicleId: string): Promise<string | null>;
   getTripOperatorId(tripId: string): Promise<string | null>;
+  getTripScheduleType(tripId: string): Promise<"once" | "recurring" | null>;
   authorize(userId: string, operatorId: string): Promise<boolean>;
   list(vehicleId: string): Promise<unknown[]>;
   create(input: CreateTripInput): Promise<unknown>;

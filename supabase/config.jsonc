@@ -631,6 +631,12 @@
       "verify_jwt": true,
       "import_map": "./functions/admin-location-points/deno.json",
       "entrypoint": "./functions/admin-location-points/index.ts"
+    },
+    "admin-settings": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-settings/deno.json",
+      "entrypoint": "./functions/admin-settings/index.ts"
     }
   }
 }

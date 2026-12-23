@@ -19,16 +19,22 @@ export class BookingPaymentService implements BookingPaymentWriter {
     if (lookupError) throw lookupError;
     if (!booking || booking.booked_by !== null)
       throw new Error("guest booking not found");
+    // Checked first: the release job cancels expired holds, and the caller
+    // still needs to hear that the hold expired.
+    if (
+      booking.payment_status === "not_submitted" &&
+      booking.expires_at &&
+      new Date(booking.expires_at).getTime() <= Date.now()
+    ) {
+      throw new Error("booking payment hold expired");
+    }
     if (
       booking.status !== "pending" ||
       booking.payment_status !== "not_submitted"
     ) {
       throw new Error("booking is not awaiting payment submission");
     }
-    if (
-      !booking.expires_at ||
-      new Date(booking.expires_at).getTime() <= Date.now()
-    ) {
+    if (!booking.expires_at) {
       throw new Error("booking payment hold expired");
     }
 

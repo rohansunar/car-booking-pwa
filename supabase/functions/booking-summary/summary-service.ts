@@ -1,5 +1,6 @@
 import { isOperatingOnDate, localDateTimeToIso } from "../_shared/recurrence.ts";
 import { passengerSeatCodes } from "../_shared/seat-layout.ts";
+import { readBookingHoldMinutes } from "../_shared/booking-hold.ts";
 import {
   SummaryError,
   type BookingSummary,
@@ -210,6 +211,7 @@ export class BookingSummaryService implements BookingSummaryReader {
       vehicle: { name: layoutRow.name, plate_no: vehicleRow.plate_no },
       seats: { count: codes.length, codes },
       fare_breakdown: { currency: "INR", items, total },
+      hold_minutes: await readBookingHoldMinutes(this.db),
       customer: {
         name: input.customer_name,
         phone: input.customer_phone,

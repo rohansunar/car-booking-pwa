@@ -15,6 +15,8 @@ export type BookingPayment = {
   qr_svg: string;
   /** When the seat hold ends; the customer must submit payment before this. */
   expires_at: string;
+  /** How long the hold lasts from creation; sizes the payment countdown. */
+  hold_minutes: number;
 };
 
 export interface BookingPaymentReader {

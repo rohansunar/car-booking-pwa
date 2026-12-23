@@ -415,6 +415,16 @@ language sql stable security definer set search_path = public as $$
    and bs.segment_no >= r.from_order and bs.segment_no < r.to_order;
 $$;
 
+-- How long a customer's seat hold lasts. Reads setting.booking_hold_minutes;
+-- falls back to 10 minutes if the row is missing.
+create or replace function public.booking_hold_interval()
+returns interval language sql stable security definer set search_path = public as $$
+  select make_interval(mins => coalesce(
+    (select int_value from setting where key = 'booking_hold_minutes'), 10))
+$$;
+
+revoke all on function public.booking_hold_interval() from public, anon, authenticated;
+
 create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
   p_passenger_name text, p_passenger_phone text default null,
@@ -506,7 +516,7 @@ begin
           v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
-          case when v_channel = 'customer' then now() + interval '10 minutes' end)
+          case when v_channel = 'customer' then now() + public.booking_hold_interval() end)
   returning id into v_id;
 
   begin
@@ -528,19 +538,11 @@ end $$;
 
 
 
-create function public.release_expired_bookings() returns void
-language sql security definer set search_path = public as $$
-  with x as (update bookings set status = 'cancelled'
-             where status = 'pending' and expires_at < now() returning id)
-  update booking_seats set active = false where booking_id in (select id from x);
-$$;
-
 revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text,date),
-  public.release_expired_bookings()
+  public.book_seats(uuid,uuid,uuid,text[],text,text,date)
 from public, anon;
 
 grant execute on function
@@ -618,7 +620,7 @@ begin
                         channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
           null, trim(p_customer_name), nullif(trim(p_customer_phone), ''), nullif(trim(p_customer_email), ''),
-          'customer', 'pending', v_total, now() + interval '10 minutes')
+          'customer', 'pending', v_total, now() + public.booking_hold_interval())
   returning id into v_id;
 
   begin
