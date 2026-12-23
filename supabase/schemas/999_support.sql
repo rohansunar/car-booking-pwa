@@ -490,6 +490,11 @@ begin
     raise exception 'trip route is missing one or more stops';
   end if;
 
+  perform 1 from trip_seat_fares
+   where trip_id = p_trip and from_stop_order = v_from_order
+     and to_stop_order = v_to_order and seat_code = any(p_seats)
+     for share;
+
   select count(*), coalesce(sum(f.price), 0)
     into v_fare_count, v_total
   from trip_seat_fares f
@@ -520,10 +525,13 @@ begin
   returning id into v_id;
 
   begin
-    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no)
-    select v_id, p_trip, v_service_date, seat_code, segment_no
-    from unnest(p_seats) as selected(seat_code)
-    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
+    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no, seat_price)
+    select v_id, p_trip, v_service_date, f.seat_code, segments.segment_no, f.price
+    from trip_seat_fares f
+    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no)
+    where f.trip_id = p_trip
+      and f.from_stop_order = v_from_order and f.to_stop_order = v_to_order
+      and f.seat_code = any(p_seats);
   exception when unique_violation then
     raise exception 'one or more selected seats are already booked for part of this route';
   end;
@@ -607,6 +615,11 @@ begin
   if v_stop_count <> v_to_order - v_from_order + 1 then
     raise exception 'trip route is missing one or more stops';
   end if;
+  perform 1 from trip_seat_fares
+   where trip_id = p_trip and from_stop_order = v_from_order
+     and to_stop_order = v_to_order and seat_code = any(p_seats)
+     for share;
+
   select count(*), coalesce(sum(price), 0) into v_fare_count, v_total
   from trip_seat_fares
   where trip_id = p_trip and from_stop_order = v_from_order and to_stop_order = v_to_order
@@ -624,10 +637,13 @@ begin
   returning id into v_id;
 
   begin
-    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no)
-    select v_id, p_trip, p_service_date, seat_code, segment_no
-    from unnest(p_seats) as selected(seat_code)
-    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no);
+    insert into booking_seats (booking_id, trip_id, service_date, seat_code, segment_no, seat_price)
+    select v_id, p_trip, p_service_date, f.seat_code, segments.segment_no, f.price
+    from trip_seat_fares f
+    cross join generate_series(v_from_order, v_to_order - 1) as segments(segment_no)
+    where f.trip_id = p_trip
+      and f.from_stop_order = v_from_order and f.to_stop_order = v_to_order
+      and f.seat_code = any(p_seats);
   exception when unique_violation then
     raise exception 'one or more selected seats are already booked for part of this route';
   end;

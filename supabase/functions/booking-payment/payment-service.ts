@@ -60,8 +60,8 @@ export class BookingPaymentService implements BookingPaymentReader {
       vpa: upiId,
       payeeName,
       amount,
-      note: `WAYO booking ${booking.booking_number}`,
-      reference: `WAYO${booking.booking_number}`,
+      note: `Booking ${booking.booking_number}`,
+      reference: `${booking.booking_number}`,
     });
     const qrSvg = await QRCode.toString(uri, {
       type: "svg",
