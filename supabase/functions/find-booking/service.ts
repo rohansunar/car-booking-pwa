@@ -153,10 +153,16 @@ export class FindBookingService implements FindBookingReader {
       vehicle_layout_id: string;
     } | null;
 
-    const [displayNameResult, layoutResult] = await Promise.all([
+    const [displayNameResult, phoneResult, ownerResult, layoutResult] = await Promise.all([
       operator?.owner_id
         ? this.db.rpc("user_display_name", { p_user_id: operator.owner_id })
         : Promise.resolve({ data: null, error: null }),
+      operator?.owner_id
+        ? this.db.rpc("user_phone", { p_user_id: operator.owner_id })
+        : Promise.resolve({ data: null, error: null }),
+      operator?.owner_id
+        ? this.db.auth.admin.getUserById(operator.owner_id)
+        : Promise.resolve({ data: { user: null }, error: null }),
       vehicle?.vehicle_layout_id
         ? this.db
             .from("vehicle_layouts")
@@ -166,6 +172,9 @@ export class FindBookingService implements FindBookingReader {
         : Promise.resolve({ data: null, error: null }),
     ]);
     const displayName = must(displayNameResult);
+    const phone = must(phoneResult);
+    if (ownerResult.error) throw ownerResult.error;
+    const operatorEmail = ownerResult.data?.user?.email ?? null;
     const layout = must(layoutResult) as { name: string } | null;
 
     const departsAt = stopMoment(
@@ -210,7 +219,11 @@ export class FindBookingService implements FindBookingReader {
                 ),
               )
             : null,
-        operator: { name: typeof displayName === "string" ? displayName : null },
+        operator: {
+          name: typeof displayName === "string" ? displayName : null,
+          phone: typeof phone === "string" && phone.trim() ? phone.trim() : null,
+          email: operatorEmail,
+        },
         vehicle: {
           name: layout?.name ?? vehicle?.plate_no ?? "",
           plate_no: vehicle?.plate_no ?? "",

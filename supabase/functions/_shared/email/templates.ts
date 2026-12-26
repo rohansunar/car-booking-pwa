@@ -167,7 +167,14 @@ function details(audience: Audience, b: BookingContext): [string, string][] {
     ["Payment status", PAYMENT_LABELS[b.payment_status]],
     ["UPI transaction ID", b.transaction_id],
   ];
-  if (audience !== "operator") {
+  // Customers get the operator's phone and email on their own lines, so they can reach them.
+  if (audience === "customer") {
+    rows.push(
+      ["Operator", b.operator_name],
+      ["Operator phone", b.operator_phone],
+      ["Operator email", b.operator_email],
+    );
+  } else if (audience === "admin") {
     rows.push(["Operator", join(b.operator_name, b.operator_phone, b.operator_email)]);
   }
   if (audience !== "customer") {

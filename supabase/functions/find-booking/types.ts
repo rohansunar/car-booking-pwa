@@ -12,7 +12,8 @@ export type FindBookingResult = {
     departs_at: string | null;
     arrives_at: string | null;
     duration_minutes: number | null;
-    operator: { name: string | null };
+    /** Public contact details for the operator, so the customer can reach them. */
+    operator: { name: string | null; phone: string | null; email: string | null };
     vehicle: { name: string; plate_no: string };
   };
   seats: { count: number; codes: string[] };
