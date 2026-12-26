@@ -42,7 +42,15 @@ function databaseError(error: unknown, method: string): Response {
       { error: "A stop with this order already exists. Retry the request." },
       409,
     );
-  if (code === "23503" || code === "23514" || code === "22007")
+  if (code === "23514")
+    return json(
+      {
+        error:
+          "Stop times are not valid. A departure cannot be before its arrival, and a stop needs at least one time.",
+      },
+      400,
+    );
+  if (code === "23503" || code === "22007")
     return json(
       { error: "Stop details reference an invalid location or schedule." },
       400,

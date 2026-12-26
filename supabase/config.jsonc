@@ -637,6 +637,24 @@
       "verify_jwt": true,
       "import_map": "./functions/admin-settings/deno.json",
       "entrypoint": "./functions/admin-settings/index.ts"
+    },
+    "admin-subscription-plans": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-subscription-plans/deno.json",
+      "entrypoint": "./functions/admin-subscription-plans/index.ts"
+    },
+    "admin-vehicle-subscriptions": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/admin-vehicle-subscriptions/deno.json",
+      "entrypoint": "./functions/admin-vehicle-subscriptions/index.ts"
+    },
+    "operator-vehicle-subscriptions": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/operator-vehicle-subscriptions/deno.json",
+      "entrypoint": "./functions/operator-vehicle-subscriptions/index.ts"
     }
   }
 }

@@ -3,6 +3,8 @@ import type { BookingPage, OperatorVehicleBookingStore } from './types.ts'
 const BOOKING_COLUMNS =
   'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_name,customer_phone,customer_email,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
 const BOOKING_SEAT_COLUMNS = 'booking_id,seat_code,segment_no,active'
+// Operators only see bookings whose payment is waiting for them to confirm or reject.
+const AWAITING_REVIEW = 'submitted'
 
 type BookingRow = Record<string, any> & { trip: Record<string, unknown> }
 
@@ -70,6 +72,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       .select(BOOKING_COLUMNS, { count: 'exact' })
       .eq('operator_id', operatorId)
       .eq('trip.vehicle_id', vehicleId)
+      .eq('payment_status', AWAITING_REVIEW)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
     if (error) throw error
@@ -83,6 +86,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       .eq('id', bookingId)
       .eq('operator_id', operatorId)
       .eq('trip.vehicle_id', vehicleId)
+      .eq('payment_status', AWAITING_REVIEW)
       .maybeSingle()
     if (error) throw error
     if (!data) return null

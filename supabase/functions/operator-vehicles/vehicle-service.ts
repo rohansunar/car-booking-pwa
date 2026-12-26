@@ -1,4 +1,4 @@
-import type { OperatorVehicleStore, VehicleInput } from "./types.ts";
+import type { OperatorVehicleStore, VehicleInput, VehicleStatus } from "./types.ts";
 
 import { LAYOUT_SEAT_COUNT_EMBED, withSeatCount } from "../_shared/seat-layout.ts";
 
@@ -86,6 +86,35 @@ export class OperatorVehicleService implements OperatorVehicleStore {
       .from("vehicles")
       .update(input)
       .eq("id", vehicleId)
+      .select(VEHICLE_COLUMNS)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? withSeatCount(data) : null;
+  }
+
+  async getVehicle(
+    vehicleId: string,
+  ): Promise<{ operator_id: string; status: VehicleStatus } | null> {
+    const { data, error } = await this.db
+      .from("vehicles")
+      .select("operator_id,status")
+      .eq("id", vehicleId)
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  // The status filter makes this a compare-and-set: a concurrent staff change wins.
+  async setBookingStatus(
+    vehicleId: string,
+    from: "approved" | "active",
+    to: "approved" | "active",
+  ): Promise<unknown | null> {
+    const { data, error } = await this.db
+      .from("vehicles")
+      .update({ status: to })
+      .eq("id", vehicleId)
+      .eq("status", from)
       .select(VEHICLE_COLUMNS)
       .maybeSingle();
     if (error) throw error;

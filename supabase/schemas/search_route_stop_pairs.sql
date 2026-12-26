@@ -41,6 +41,8 @@ join public.trip_stops dropoff on dropoff.trip_id = t.id
 join public.locations dropoff_location on dropoff_location.id = dropoff.location_id
 where t.status = 'scheduled'
   and vehicle.status = 'active'
+  -- Customers pay the operator by UPI, so an operator without a UPI ID is not listed.
+  and nullif(btrim(operator_row.upi_id), '') is not null
   and dropoff.stop_order > pickup.stop_order
   and (
     select count(*)

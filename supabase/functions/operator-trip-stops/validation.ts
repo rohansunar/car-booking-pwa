@@ -36,6 +36,16 @@ export function tripStopScheduleIssues(
       });
     }
   }
+  if (
+    fields.arrives_at !== null &&
+    fields.departs_at !== null &&
+    Date.parse(fields.departs_at) < Date.parse(fields.arrives_at)
+  ) {
+    issues.push({
+      field: "departs_at",
+      message: "Departure cannot be before arrival.",
+    });
+  }
   if (!hasExpectedTime) {
     issues.push({
       field: expectedFields[0],

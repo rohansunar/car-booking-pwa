@@ -138,16 +138,15 @@ export async function handleOperatorTrips(
         201,
       );
     if (request.method === "PATCH") {
-      // The schedule type is fixed at creation; only the days of a repeating trip can change.
+      // Old one-time trips keep their type: their stops store dates, not times of day.
       if (tripPatch && "operating_days" in tripPatch) {
         const current = await store.getTripScheduleType(tripId!);
         if (!current) return json({ error: "Trip not found." }, 404);
-        const requested = tripPatch.operating_days === null ? "once" : "recurring";
-        if (current !== requested)
+        if (current === "once")
           return json(
             {
               error:
-                "The schedule type cannot be changed once a trip is created. Create a new trip instead.",
+                "A one-time trip cannot be changed into a repeating one. Create a new trip instead.",
             },
             409,
           );

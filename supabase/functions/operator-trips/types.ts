@@ -1,5 +1,5 @@
 export type TripFields = {
-  operating_days: number[] | null;
+  operating_days: number[];
   time_zone: string;
 };
 

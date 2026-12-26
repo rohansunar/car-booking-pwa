@@ -109,3 +109,63 @@ npx supabase functions deploy booking-payment submit-booking-payment
 ```
 
 Schema source: `supabase/schemas/release_expired_bookings.sql`. Migration: `supabase/migrations/20261226100000_release_expired_holds.sql`. The first run releases every hold that is already expired.
+
+
+# Vehicle subscriptions
+
+An operator pays a subscription for each vehicle. Plans are managed by admins; payment follows the seat-booking pattern.
+
+## How it works
+
+1. The operator adds a vehicle (`operator-vehicles`), then picks a plan in the app (`operator-vehicle-subscriptions`). A `vehicle_subscriptions` row is created in `pending_payment`, **copying the plan's name, months, discount and price**, so later plan edits never change what was bought.
+2. A **free plan** (price 0) is activated immediately by `activate_vehicle_subscription()`. It can be used once per vehicle, so free months cannot be chained.
+3. A **paid plan** shows a UPI QR (`?resource=payment`) for the amount, built from the `subscription_upi_id` setting. The operator pays, then submits the UTR: the subscription becomes `payment_submitted`.
+4. A Super Admin confirms or rejects it in the admin panel (Subscriptions). Confirming calls `activate_vehicle_subscription()`: status `active`, `starts_at` = now, or the end of the vehicle's current paid period if that is later (a renewal queues behind it), `ends_at` = start + `months`.
+5. A `pg_cron` job, `expire-vehicle-subscriptions`, runs at minute 5 of every hour and sets `active` subscriptions past `ends_at` to `expired`.
+
+A running subscription can only be **upgraded** to a longer plan: the same length or shorter is refused, as is any new purchase while a payment is under review. After it expires, any plan can be chosen. There is no proration: the upgrade is charged in full and queues behind the current period.
+
+Subscriptions are recorded and tracked only: **nothing yet blocks a vehicle without an active subscription from being searched or booked.** Add that rule where it should apply (vehicle status, `search_available_routes`, or booking) once the policy is decided.
+
+## Plans and prices
+
+`subscription_plans.price` is generated: `round(base_price * (100 - discount_percent) / 100)`. The starting plans (migration `20261228100000`) use a **placeholder** full price of 500 per month. Set the real prices in the admin panel:
+
+| Plan | Months | Full price | Discount | Price |
+|---|---|---|---|---|
+| 1 month | 1 | 500 | 100% | free |
+| 3 months | 3 | 1500 | 0% | 1500 |
+| 6 months | 6 | 3000 | 0% | 3000 |
+| 12 months | 12 | 6000 | 8.33% | 5500 (the price of 11 months) |
+
+For "12 months costs 11 months", use a discount of 100/12 = 8.33%; the price rounds to the whole rupee. Admins can add, edit, hide (`is_active`) and delete plans; a plan with subscriptions can only be hidden.
+
+## Payee UPI ID
+
+Admin panel -> Settings -> Subscription payments, or:
+
+```sql
+insert into setting (key, text_value) values ('subscription_upi_id', 'name@bank')
+on conflict (key) do update set text_value = excluded.text_value, updated_at = now();
+```
+
+Until it is set, paid plans return "Subscription payments are not set up yet" at the payment step.
+
+## Checking and troubleshooting
+
+```sql
+select status, count(*) from vehicle_subscriptions group by 1;
+select * from vehicle_subscriptions where status = 'payment_submitted';  -- waiting for an admin
+select public.expire_vehicle_subscriptions();                              -- run the expiry once by hand
+select jobname, schedule, active from cron.job;
+```
+
+## Deploy
+
+```sh
+npx supabase db push
+npx supabase functions deploy operator-vehicle-subscriptions admin-subscription-plans admin-vehicle-subscriptions admin-settings booking-payment --use-api
+```
+
+`admin-settings` (text values) and `booking-payment` (its UPI helper moved to `_shared/upi.ts`) changed, so redeploy them too. Apply the migration before the functions. Schema source: `supabase/schemas/tables/13b_vehicle_subscriptions.sql`, `supabase/schemas/vehicle_subscriptions.sql`.
+

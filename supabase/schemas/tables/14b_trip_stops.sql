@@ -10,8 +10,9 @@ create table public.trip_stops (
   departs_time  time,
   unique (trip_id, stop_order),
   unique (trip_id, id),
-  check (
-    ((arrives_at is not null and departs_at is not null and departs_at >= arrives_at)
-      or (arrives_time is not null or departs_time is not null))
+  -- A stop needs at least one time. A departure may not be before its arrival.
+  constraint trip_stops_times_check check (
+    (arrives_at is not null or departs_at is not null or arrives_time is not null or departs_time is not null)
+    and (arrives_at is null or departs_at is null or departs_at >= arrives_at)
   )
 );

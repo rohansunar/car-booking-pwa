@@ -19,6 +19,7 @@ const rootFiles = [
   'search_route_available_seats.sql',
   'search_available_routes.sql',
   'release_expired_bookings.sql',
+  'vehicle_subscriptions.sql',
 ].filter(file => fs.existsSync(path.join(schemaDir, file)));
 const tableFiles = fs.readdirSync(tableDir)
   .filter(file => file.endsWith('.sql'))

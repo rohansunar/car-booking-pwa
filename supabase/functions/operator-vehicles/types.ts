@@ -23,4 +23,11 @@ export interface OperatorVehicleStore {
     input: Pick<VehicleInput, "plate_no" | "vehicle_layout_id" | "status">,
   ): Promise<unknown | null>;
   remove(vehicleId: string): Promise<boolean>;
+  getVehicle(vehicleId: string): Promise<{ operator_id: string; status: VehicleStatus } | null>;
+  /** Moves the vehicle to `to` only if it is still in `from`; null if it has changed since. */
+  setBookingStatus(
+    vehicleId: string,
+    from: "approved" | "active",
+    to: "approved" | "active",
+  ): Promise<unknown | null>;
 }

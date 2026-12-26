@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { buildUpiUri, formatUpiAmount, isValidVpa } from "./upi.ts";
+import { buildUpiUri, formatUpiAmount, isValidVpa } from "../_shared/upi.ts";
 import { readBookingHoldMinutes } from "../_shared/booking-hold.ts";
 import {
   PaymentError,

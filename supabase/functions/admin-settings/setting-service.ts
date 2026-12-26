@@ -1,15 +1,17 @@
 import type {
   Setting,
-  SettingFields,
+  SettingCreateFields,
   SettingStore,
+  SettingValue,
 } from "./types.ts";
 
-const SETTING_COLUMNS = "key,int_value,updated_at";
+const SETTING_COLUMNS = "key,int_value,text_value,updated_at";
 
 function present(row: any): Setting {
   return {
     key: row.key,
     int_value: row.int_value,
+    text_value: row.text_value,
     updated_at: row.updated_at,
   };
 }
@@ -49,26 +51,26 @@ export class SettingService implements SettingStore {
     return (data ?? []).map(present);
   }
 
-  async create(
-    fields: Required<Pick<SettingFields, "key" | "int_value">>,
-  ): Promise<Setting | null> {
+  async create(fields: SettingCreateFields): Promise<Setting | null> {
     const { data, error } = await this.db
       .from("setting")
-      .insert({ key: fields.key, int_value: fields.int_value })
+      .insert({
+        key: fields.key,
+        int_value: fields.int_value ?? null,
+        text_value: fields.text_value ?? null,
+      })
       .select(SETTING_COLUMNS)
       .maybeSingle();
     if (error) throw error;
     return data ? present(data) : null;
   }
 
-  async update(
-    key: string,
-    fields: Required<Pick<SettingFields, "int_value">>,
-  ): Promise<Setting | null> {
+  async update(key: string, fields: SettingValue): Promise<Setting | null> {
     const { data, error } = await this.db
       .from("setting")
       .update({
-        int_value: fields.int_value,
+        int_value: fields.int_value ?? null,
+        text_value: fields.text_value ?? null,
         updated_at: new Date().toISOString(),
       })
       .eq("key", key)

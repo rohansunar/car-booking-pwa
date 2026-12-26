@@ -17,6 +17,8 @@
 }
 ```
 
+Trips are listed only for vehicles that are `active` and whose operator has a UPI ID saved (blank counts as not set).
+
 **Response:**
 
 ```json
@@ -215,6 +217,8 @@ Send `plate_no` and `vehicle_layout_id` in the JSON body. The response includes 
 
 **Response:** `{ "deleted": true }`. A vehicle referenced by existing trips cannot be deleted.
 
+**Take bookings on or off:** `PATCH https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicles?vehicle_id=<vehicle_uuid>&resource=bookings` with `{ "accepting_bookings": true }` or `false`. `true` sets the vehicle to `active`, so search can return it; `false` sets it to `approved`. Only an `approved` or `active` vehicle can change, and the change happens only if the status has not changed meanwhile. Returns `{ "vehicle": {...} }`. Other statuses return `409`: `draft` (submit for approval), `pending` (waiting for staff), `suspended` (contact support). Platform staff set the approval itself through the admin API.
+
 ## Admin Vehicle Layouts
 
 All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Create and update requests use `multipart/form-data`; `seat_rows` is a JSON string containing rows of seat codes. `name` is required on create and can be updated with PATCH. Images accept JPEG, PNG, or WebP up to 5 MB each. `vehicle_image` and `seat_layout_image` are optional on create and update. Responses include `name` and public `vehicle_image_url` and `seat_layout_image_url` fields.
@@ -239,13 +243,13 @@ The service role key is read from the environment only and must never be committ
 
 ## Admin Settings
 
-All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Settings are integer operational values (1–120) stored in `setting`.
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. Settings are operational values stored in `setting`. Each holds either a whole number (`int_value`, 1–120) or text (`text_value`), never both; the unused one is `null`.
 
-- `GET /functions/v1/admin-settings` returns `{ "settings": [{ "key", "int_value", "updated_at" }] }`.
-- `POST /functions/v1/admin-settings` creates a setting with body `{ "key": "booking_hold_minutes", "int_value": 5 }`. Duplicate keys return HTTP `409`.
-- `PATCH /functions/v1/admin-settings?key=booking_hold_minutes` updates `int_value` with body `{ "int_value": 7 }` and refreshes `updated_at`.
+- `GET /functions/v1/admin-settings` returns `{ "settings": [{ "key", "int_value", "text_value", "updated_at" }] }`.
+- `POST /functions/v1/admin-settings` creates a setting with body `{ "key": "booking_hold_minutes", "int_value": 5 }` or `{ "key": "subscription_upi_id", "text_value": "wayo@okhdfcbank" }`. Duplicate keys return HTTP `409`.
+- `PATCH /functions/v1/admin-settings?key=booking_hold_minutes` updates the value with body `{ "int_value": 7 }` (or `{ "text_value": "..." }`) and refreshes `updated_at`.
 
-`key` must start with a lowercase letter and use lowercase letters, numbers, or underscores (max 64 characters). `int_value` must be a whole number between 1 and 120. `booking_hold_minutes` controls how long customer seats are held while paying.
+`key` must start with a lowercase letter and use lowercase letters, numbers, or underscores (max 64 characters). `booking_hold_minutes` controls how long customer seats are held while paying. `subscription_upi_id` is the UPI ID operators pay for vehicle subscriptions; its `text_value` must be a valid UPI ID (`name@bank`).
 
 ## Admin Vehicles
 
@@ -305,10 +309,7 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips`
 
-Trip requests include `time_zone`. Provide one of these schedule forms:
-
-- One-time trip: `departs_at` and `arrives_at` as timestamps; set `operating_days` to `null`.
-- Recurring trip: `operating_days` (ISO weekdays, 1–7); set `departs_at` and `arrives_at` to `null`. Departure and arrival times come from the first and last trip stops.
+Trips repeat weekly on `operating_days` (ISO weekdays, 1–7). Departure and arrival times come from the first and last trip stops. One-time trips (`operating_days: null`) can no longer be created; ones that already exist keep working and keep their type.
 
 ### Add a trip to a vehicle
 
@@ -316,25 +317,11 @@ Trip requests include `time_zone`. Provide one of these schedule forms:
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips`
 
-Complete request body for a one-time trip (includes every accepted field):
+`operating_days` is optional and defaults to every day; `null` is rejected with `400`.
 
 ```json
 {
   "vehicle_id": "40000000-0000-4000-8000-000000000001",
-  "departs_at": "2026-12-08T00:30:00+00:00",
-  "arrives_at": "2026-12-08T05:00:00+00:00",
-  "operating_days": null,
-  "time_zone": "Asia/Kolkata"
-}
-```
-
-Complete request body for a recurring trip (replace `vehicle_id` with an ID from your project):
-
-```json
-{
-  "vehicle_id": "40000000-0000-4000-8000-000000000001",
-  "departs_at": null,
-  "arrives_at": null,
   "operating_days": [1, 3, 5],
   "time_zone": "Asia/Kolkata"
 }
@@ -356,13 +343,11 @@ Complete request body for a recurring trip (replace `vehicle_id` with an ID from
 
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trips?trip_id=<trip_uuid>`
 
-Send one or more editable trip fields in the JSON body; omitted fields remain unchanged. `vehicle_id` is omitted because the trip stays attached to its current vehicle. Schedule changes must leave the trip with a valid one-time or recurring schedule.
+Send one or more editable trip fields in the JSON body; omitted fields remain unchanged. `vehicle_id` is omitted because the trip stays attached to its current vehicle. Sending `operating_days` for an existing one-time trip returns `409`.
 
 ```json
 {
-  "departs_at": "2026-12-08T00:30:00+00:00",
-  "arrives_at": "2026-12-08T05:00:00+00:00",
-  "operating_days": null,
+  "operating_days": [1, 2, 3, 4, 5],
   "time_zone": "Asia/Kolkata"
 }
 ```
@@ -383,7 +368,7 @@ Invalid request bodies return HTTP `400` with a `details` array of `{ "field", "
 
 ## Operator Trip Stops
 
-All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Each request includes the vehicle and trip IDs, and the trip must belong to that vehicle. Stop times must match the trip schedule: recurring trips use `arrives_time`/`departs_time`; one-time trips use `arrives_at`/`departs_at`.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Each request includes the vehicle and trip IDs, and the trip must belong to that vehicle. Stop times must match the trip schedule: recurring trips use `arrives_time`/`departs_time`; one-time trips use `arrives_at`/`departs_at`. A stop needs at least one of its times, and `departs_at` cannot be before `arrives_at` (`400`, with the field in `details`). A stop may have only an arrival or only a departure.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-stops`
 
@@ -498,7 +483,7 @@ Use the same query parameters as update.
 
 ## Operator Vehicle Bookings
 
-All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>`. `GET` requires the `bookings.view` permission; payment review `PATCH` requires `bookings.payment_review`. Booking results are limited to the supplied vehicle. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>`. `GET` requires the `bookings.view` permission; payment review `PATCH` requires `bookings.payment_review`. Booking results are limited to the supplied vehicle and to bookings awaiting payment review (`payment_status` is `submitted`); any other booking is left out of lists and returns `404` by ID. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings`
 
@@ -526,8 +511,8 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
       "channel": "operator_staff",
       "status": "confirmed",
       "total_amount": 1200,
-      "payment_status": "not_submitted",
-      "upi_transaction_id": null,
+      "payment_status": "submitted",
+      "upi_transaction_id": "123456789012",
       "expires_at": null,
       "created_at": "2026-12-08T12:00:00+05:30",
       "trip": {
@@ -689,3 +674,37 @@ Public and read-only. Looks up a booking by its customer-facing 8-character book
 
 ## Operator Trip Stops
 ```
+
+## Admin Subscription Plans
+
+All requests require a valid bearer token for an active platform member assigned the `Super Admin` role. A plan's payable `price` is `base_price` less `discount_percent`, rounded to whole rupees and computed by the database. A `price` of `0` is a free plan.
+
+**Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/admin-subscription-plans`
+
+- `GET` returns `{ "plans": [{ "id", "name", "months", "base_price", "discount_percent", "price", "is_active", "created_at", "updated_at" }] }`, ordered by `months`.
+- `POST` creates a plan: `{ "name": "12 months", "months": 12, "base_price": 6000, "discount_percent": 8.33, "is_active": true }`. `discount_percent` defaults to `0` and `is_active` to `true`. Returns `201` with `{ "plan": {...} }`. A second plan with the same `months` returns `409`.
+- `PATCH ?plan_id=<uuid>` changes any of those fields. Changing a plan never changes subscriptions already bought: they keep the name, months, discount and amount they were bought at.
+- `DELETE ?plan_id=<uuid>` returns `{ "deleted": true }`. A plan that has subscriptions returns `409`; set `is_active` to `false` instead.
+
+`months` is 1–60, `base_price` 0–1,000,000, `discount_percent` 0–100.
+
+## Operator Vehicle Subscriptions
+
+Requires the same caller as Operator Vehicles (an active operator member with `vehicles.manage`). The flow mirrors seat booking: choose a plan, pay by UPI QR, submit the UTR, and an administrator confirms it.
+
+**Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-subscriptions`
+
+1. `GET ?resource=plans` returns `{ "plans": [{ "id", "name", "months", "base_price", "discount_percent", "price" }] }`: the active plans.
+2. `POST` with `{ "vehicle_id": "<uuid>", "plan_id": "<uuid>" }` returns `201` `{ "subscription": {...} }`. The amount comes from the plan, never from the request. A paid plan starts as `pending_payment`; choosing again replaces an earlier unpaid choice. A free plan (price 0) is `active` at once, and may be used only once per vehicle (`409` after that). While a vehicle has a running subscription, only a plan with **more months** is accepted (`409` otherwise); while a payment is under review, `POST` returns `409`. The payment step and UTR submission apply the same checks.
+3. `GET ?resource=payment&subscription_id=<uuid>` returns `{ "subscription_id", "plan_name", "months", "plate_no", "amount", "currency": "INR", "payee_name", "upi_id", "upi_uri", "qr_svg" }`. `409` if the subscription is not awaiting payment, or if no valid `subscription_upi_id` is set. The response is `no-store`.
+4. `PATCH ?subscription_id=<uuid>` with `{ "upi_transaction_id": "<UTR>" }` (6–64 letters, numbers, `/` or `-`) moves it to `payment_submitted`. A UTR already used returns `409`.
+5. `GET` (optionally `?vehicle_id=<uuid>`) lists the operator's subscriptions: `{ "subscriptions": [{ "id", "vehicle_id", "plan_id", "plan_name", "months", "discount_percent", "amount", "status", "payment_submitted_at", "starts_at", "ends_at", "created_at" }] }`.
+
+`status` is one of `pending_payment`, `payment_submitted`, `active`, `rejected`, `expired`, `cancelled`.
+
+## Admin Vehicle Subscriptions
+
+Super Admin only. **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/admin-vehicle-subscriptions`
+
+- `GET` (optionally `?status=payment_submitted`) returns up to 500 subscriptions, newest first, each with `plate_no`, `operator_name` and `upi_transaction_id` added.
+- `PATCH ?subscription_id=<uuid>` with `{ "decision": "confirm" }` activates it, or `{ "decision": "reject" }` rejects it. Only a `payment_submitted` subscription can be reviewed (`409` otherwise).

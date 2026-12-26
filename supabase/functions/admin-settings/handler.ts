@@ -1,6 +1,8 @@
 import { corsHeaders } from "../_shared/cors.ts";
-import type { SettingStore } from "./types.ts";
+import { z } from "zod";
+import type { SettingCreateFields, SettingStore, SettingValue } from "./types.ts";
 import {
+  checkKnownText,
   settingCreateSchema,
   settingPatchSchema,
   validationDetails,
@@ -84,15 +86,22 @@ export async function handleAdminSettings(
       return json({ settings: await store.list() });
     }
     if (request.method === "POST") {
-      const createData = parsed!.data as { key: string; int_value: number };
-      const setting = await store.create(createData);
+      const setting = await store.create(parsed!.data as SettingCreateFields);
       return setting
         ? json({ setting }, 201)
         : json({ error: "Setting could not be created." }, 500);
     }
-    const setting = await store.update(settingKey!, {
-      int_value: (parsed!.data as { int_value: number }).int_value,
-    });
+    // A text setting keeps its format rule on edit: the key decides, not the body.
+    const textCheck = z
+      .object({ text_value: z.string().optional() })
+      .superRefine((value, ctx) => checkKnownText(settingKey!, value.text_value, ctx))
+      .safeParse(parsed!.data);
+    if (!textCheck.success)
+      return json(
+        { error: "Invalid setting.", details: validationDetails(textCheck.error.issues) },
+        400,
+      );
+    const setting = await store.update(settingKey!, parsed!.data as SettingValue);
     return setting
       ? json({ setting })
       : json({ error: "Setting not found." }, 404);

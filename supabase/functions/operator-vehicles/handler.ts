@@ -1,6 +1,10 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
-import { validationDetails, vehicleFieldsSchema } from "./validation.ts";
+import {
+  bookingStatusSchema,
+  validationDetails,
+  vehicleFieldsSchema,
+} from "./validation.ts";
 import type { OperatorVehicleStore } from "./types.ts";
 
 function json(body: unknown, status = 200): Response {
@@ -92,6 +96,11 @@ export async function handleOperatorVehicles(
     const vehicleId = url.searchParams.get("vehicle_id");
     if (!isUuid(vehicleId))
       return json({ error: "Provide a valid vehicle_id." }, 400);
+    if (
+      request.method === "PATCH" &&
+      url.searchParams.get("resource") === "bookings"
+    )
+      return handleBookingStatus(request, url, token, store);
     const body = request.method === "PATCH" ? await readBody(request) : null;
     if (request.method === "PATCH" && !body)
       return json({ error: "Request body must be valid JSON." }, 400);
@@ -128,6 +137,60 @@ export async function handleOperatorVehicles(
     }
   }
   return json({ error: "Use GET, POST, PATCH, or DELETE." }, 405);
+}
+
+// Turns bookings on (`active`) or off (`approved`). Staff own every other status change.
+const NOT_BOOKABLE_YET: Record<string, string> = {
+  draft: "Submit this vehicle for approval before it can take bookings.",
+  pending: "This vehicle is waiting for approval by platform staff.",
+  suspended: "This vehicle is suspended. Contact support to reinstate it.",
+};
+
+async function handleBookingStatus(
+  request: Request,
+  url: URL,
+  token: string,
+  store: OperatorVehicleStore,
+): Promise<Response> {
+  const vehicleId = url.searchParams.get("vehicle_id") ?? "";
+  const body = await readBody(request);
+  if (!body) return json({ error: "Request body must be valid JSON." }, 400);
+  const parsed = bookingStatusSchema.safeParse(body);
+  if (!parsed.success)
+    return json(
+      {
+        error: "Provide accepting_bookings as true or false.",
+        details: validationDetails(parsed.error.issues),
+      },
+      400,
+    );
+  try {
+    const userId = await store.getUserId(token);
+    if (!userId) return json({ error: "A valid bearer token is required." }, 401);
+    const vehicle = await store.getVehicle(vehicleId);
+    if (!vehicle) return json({ error: "Vehicle not found." }, 404);
+    if (!(await store.authorize(userId, vehicle.operator_id)))
+      return json(
+        { error: "You are not authorized to manage vehicles for this operator." },
+        403,
+      );
+    if (vehicle.status !== "approved" && vehicle.status !== "active")
+      return json(
+        { error: NOT_BOOKABLE_YET[vehicle.status] ?? "This vehicle cannot change its booking status." },
+        409,
+      );
+    const from = vehicle.status;
+    const to = parsed.data.accepting_bookings ? "active" : "approved";
+    const updated = await store.setBookingStatus(vehicleId, from, to);
+    if (!updated)
+      return json(
+        { error: "The vehicle status changed. Refresh the page and try again." },
+        409,
+      );
+    return json({ vehicle: updated });
+  } catch (error) {
+    return databaseError(error);
+  }
 }
 
 async function readBody(

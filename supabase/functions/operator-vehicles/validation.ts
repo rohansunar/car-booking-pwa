@@ -21,3 +21,8 @@ export function validationDetails(
     message,
   }));
 }
+
+// Operators switch bookings on and off with this body; they cannot set any other status.
+export const bookingStatusSchema = z.object({
+  accepting_bookings: z.boolean(),
+});
