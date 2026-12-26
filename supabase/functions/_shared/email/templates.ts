@@ -4,7 +4,6 @@ import type { EmailConfig } from "./config.ts";
 
 export type Audience = "customer" | "operator" | "admin";
 export type EventType =
-  | "booking_created"
   | "booking_confirmed"
   | "payment_verified"
   | "payment_rejected"
@@ -36,7 +35,9 @@ export type BookingContext = {
   operator_email: string | null;
 };
 
-type Message = { title: string; intro: string; next: string };
+type Tone = "pending" | "success" | "info" | "danger" | "neutral";
+/** `next` is null when the reader has nothing to do; the line is then left out. */
+type Message = { title: string; badge: string; tone: Tone; intro: string; next: string | null };
 
 const PAYMENT_LABELS = {
   not_submitted: "Not paid",
@@ -45,6 +46,17 @@ const PAYMENT_LABELS = {
   rejected: "Rejected",
 };
 
+// Badge colours, chosen to read on white with good contrast.
+const TONE_STYLE: Record<Tone, { bg: string; fg: string }> = {
+  pending: { bg: "#fef3c7", fg: "#92400e" },
+  success: { bg: "#dcfce7", fg: "#166534" },
+  info: { bg: "#e0f2fe", fg: "#075985" },
+  danger: { bg: "#fee2e2", fg: "#991b1b" },
+  neutral: { bg: "#e5e7eb", fg: "#374151" },
+};
+
+const BRAND = "#0b7b71";
+
 function message(event: EventType, audience: Audience, b: BookingContext): Message {
   const ref = b.booking_number;
   const who = b.customer_name ?? "A customer";
@@ -52,20 +64,13 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
   const forOperator = audience === "operator";
 
   switch (event) {
-    case "booking_created":
-      return {
-        title: "Your seats are on hold",
-        intro: `We are holding your seats for booking ${ref}. The booking is not confirmed yet.`,
-        next: `Pay by UPI and submit the transaction ID${
-          b.expires_at ? ` before ${dateTime(b.expires_at, b.time_zone)}` : ""
-        }, or the seats are released.`,
-      };
-
     case "booking_confirmed": {
       const unverified = b.payment_status === "submitted";
       if (forCustomer) {
         return {
           title: unverified ? "Booking confirmed, payment being checked" : "Booking confirmed",
+          badge: unverified ? "Payment being checked" : "Confirmed",
+          tone: unverified ? "info" : "success",
           intro: unverified
             ? `Booking ${ref} is confirmed. The operator has not verified your payment yet.`
             : `Booking ${ref} is confirmed.`,
@@ -76,11 +81,13 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
       }
       return {
         title: unverified ? "New booking: payment to review" : "New confirmed booking",
+        badge: unverified ? "Payment to review" : "Confirmed",
+        tone: unverified ? "pending" : "success",
         intro: unverified
           ? `${who} booked (${ref}) and submitted a payment reference.`
           : `Booking ${ref} is confirmed.`,
         next: !unverified
-          ? "No action is needed."
+          ? null
           : forOperator
           ? "Check the transaction ID against your UPI account, then confirm or reject the payment."
           : "The operator has to confirm or reject the payment.",
@@ -90,17 +97,21 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
     case "payment_verified":
       return {
         title: "Payment verified",
+        badge: "Payment verified",
+        tone: "success",
         intro: forCustomer
           ? `The operator verified your payment for booking ${ref}.`
           : `Payment for booking ${ref} was verified.`,
         next: forCustomer
           ? "Be at your pickup point before departure and keep this booking number ready."
-          : "No action is needed.",
+          : null,
       };
 
     case "payment_rejected":
       return {
         title: "Payment rejected",
+        badge: "Payment rejected",
+        tone: "danger",
         intro: (forCustomer
           ? `The operator could not accept your payment for booking ${ref}.`
           : `Payment for booking ${ref} was rejected.`) +
@@ -109,12 +120,14 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
           ? "Do not travel on this booking or pay again until you have spoken to the operator. If money left your account, share the transaction ID with them."
           : forOperator
           ? "Contact the customer to settle the payment. The seats stay reserved on this booking."
-          : "No action is needed unless the customer or operator asks for help.",
+          : null,
       };
 
     case "payment_cancelled":
       return {
         title: "Payment cancelled, seats released",
+        badge: "Cancelled",
+        tone: "neutral",
         intro: b.expires_at && Date.parse(b.expires_at) <= Date.now()
           ? `No payment reference was submitted in time for booking ${ref}, so it was cancelled.`
           : `The payment for booking ${ref} was cancelled, and so was the booking.`,
@@ -124,12 +137,14 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
     case "booking_cancelled":
       return {
         title: "Booking cancelled",
+        badge: "Cancelled",
+        tone: "neutral",
         intro: `Booking ${ref} has been cancelled.`,
         next: forCustomer
           ? "If you have paid, contact the operator about a refund."
           : forOperator
           ? "If the customer has paid, arrange the refund with them."
-          : "No action is needed unless the customer or operator asks for help.",
+          : null,
       };
   }
 }
@@ -137,9 +152,6 @@ function message(event: EventType, audience: Audience, b: BookingContext): Messa
 /** False once the booking has moved on and the email would mislead. */
 export function isStillTrue(event: EventType, b: BookingContext): boolean {
   switch (event) {
-    case "booking_created":
-      return b.status === "pending" && b.payment_status === "not_submitted" &&
-        (!b.expires_at || Date.parse(b.expires_at) > Date.now());
     case "booking_confirmed":
       return b.status === "confirmed" && b.payment_status !== "rejected";
     case "payment_verified":
@@ -189,48 +201,130 @@ export function renderEmail(
   booking: BookingContext,
   config: Pick<EmailConfig, "fromName" | "appUrl" | "supportEmail">,
 ): { subject: string; html: string; text: string } {
-  const { title, intro, next } = message(event, audience, booking);
+  const { title, badge, tone, intro, next } = message(event, audience, booking);
   const rows = details(audience, booking);
   const greeting = audience === "customer"
     ? `Hello ${booking.customer_name ?? "there"},`
     : "Hello,";
-  const footer = config.supportEmail ? `Need help? Write to ${config.supportEmail}.` : "";
   const link = audience === "customer" ? config.appUrl : undefined;
+  const support = config.supportEmail
+    ? `Need help? Write to <a href="mailto:${escape(config.supportEmail)}" style="color:${BRAND};">${escape(config.supportEmail)}</a>.`
+    : "";
+  const brand = escape(config.fromName);
 
   const text = [
     greeting,
     intro,
     rows.map(([label, value]) => `${label}: ${value}`).join("\n"),
-    `Next step: ${next}`,
-    link,
-    footer,
-    config.fromName,
+    next ? `Next step: ${next}` : null,
+    link ? `Open ${config.fromName}: ${link}` : null,
+    config.supportEmail ? `Need help? Write to ${config.supportEmail}.` : null,
+    `${config.fromName}\nThis is an automated message about booking ${booking.booking_number}.`,
   ].filter(Boolean).join("\n\n");
+
+  const style = TONE_STYLE[tone];
+  const detailRows = rows
+    .map(
+      ([label, value], index) => `
+          <tr>
+            <td class="label" style="padding:12px 16px;width:38%;font-size:13px;line-height:18px;color:#6b7280;vertical-align:top;${index > 0 ? "border-top:1px solid #eef0f3;" : ""}">${escape(label)}</td>
+            <td class="value" style="padding:12px 16px;font-size:14px;line-height:20px;font-weight:600;color:#111827;vertical-align:top;word-break:break-word;${index > 0 ? "border-top:1px solid #eef0f3;" : ""}">${escape(value)}</td>
+          </tr>`,
+    )
+    .join("");
+
+  const nextBlock = next
+    ? `
+        <tr>
+          <td class="px" style="padding:20px 32px 0;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f0f9f8;border-radius:8px;">
+              <tr>
+                <td style="padding:14px 16px;border-left:4px solid ${BRAND};border-radius:8px;font-size:14px;line-height:21px;color:#1f2933;">
+                  <strong style="color:${BRAND};">Next step</strong><br>${escape(next)}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>`
+    : "";
+
+  const buttonBlock = link
+    ? `
+        <tr>
+          <td class="px" style="padding:24px 32px 0;">
+            <table role="presentation" cellpadding="0" cellspacing="0">
+              <tr>
+                <td style="background-color:${BRAND};border-radius:8px;">
+                  <a href="${escape(link)}" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Open ${brand}</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>`
+    : "";
 
   const html = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)}</title></head>
-<body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:8px;">
-<tr><td style="padding:20px 24px;border-bottom:1px solid #e4e7eb;font-size:14px;font-weight:bold;">${escape(config.fromName)}</td></tr>
-<tr><td style="padding:24px;font-size:15px;line-height:1.5;">
-<h1 style="margin:0 0 16px;font-size:20px;">${escape(title)}</h1>
-<p style="margin:0 0 12px;">${escape(greeting)}</p>
-<p style="margin:0 0 16px;">${escape(intro)}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
-${
-    rows.map(([label, value]) =>
-      `<tr><td style="padding:6px 12px 6px 0;color:#616e7c;vertical-align:top;width:40%;border-bottom:1px solid #f0f1f3;">${escape(label)}</td><td style="padding:6px 0;vertical-align:top;word-break:break-word;border-bottom:1px solid #f0f1f3;">${escape(value)}</td></tr>`
-    ).join("\n")
-  }
-</table>
-<p style="margin:20px 0 0;"><strong>Next step:</strong> ${escape(next)}</p>
-${link ? `<p style="margin:16px 0 0;"><a href="${escape(link)}">Open ${escape(config.fromName)}</a></p>` : ""}
-</td></tr>
-${footer ? `<tr><td style="padding:16px 24px;border-top:1px solid #e4e7eb;font-size:12px;color:#616e7c;">${escape(footer)}</td></tr>` : ""}
-</table></td></tr></table>
-</body></html>`;
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>${escape(title)}</title>
+  <style>
+    @media only screen and (max-width: 620px) {
+      .container { width: 100% !important; max-width: 100% !important; border-radius: 0 !important; }
+      .px { padding-left: 20px !important; padding-right: 20px !important; }
+      .label, .value { display: block !important; width: 100% !important; padding-bottom: 0 !important; }
+      .label { padding-top: 12px !important; }
+      .value { padding-top: 2px !important; padding-bottom: 12px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f3f5f8;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2933;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escape(intro)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3f5f8;">
+    <tr>
+      <td align="center" style="padding:24px 12px;">
+        <table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td class="px" style="background-color:${BRAND};padding:22px 32px;">
+              <p style="margin:0;font-size:18px;line-height:24px;font-weight:700;color:#ffffff;">${brand}</p>
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:32px 32px 0;">
+              <span style="display:inline-block;padding:5px 12px;border-radius:999px;background-color:${style.bg};color:${style.fg};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.3px;text-transform:uppercase;">${escape(badge)}</span>
+              <h1 style="margin:16px 0 10px;font-size:22px;line-height:30px;font-weight:700;color:#111827;">${escape(title)}</h1>
+              <p style="margin:0 0 8px;font-size:15px;line-height:24px;color:#4b5563;">${escape(greeting)}</p>
+              <p style="margin:0;font-size:15px;line-height:24px;color:#4b5563;">${escape(intro)}</p>
+            </td>
+          </tr>
+          <tr>
+            <td class="px" style="padding:24px 32px 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:10px;">
+                ${detailRows}
+              </table>
+            </td>
+          </tr>${nextBlock}${buttonBlock}
+          <tr>
+            <td class="px" style="padding:28px 32px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e7eb;">
+                <tr>
+                  <td style="padding-top:20px;font-size:12px;line-height:18px;color:#6b7280;">
+                    ${support ? `${support}<br>` : ""}
+                    ${brand}. This is an automated message about booking ${escape(booking.booking_number)}.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
   const subject = `${title} - ${booking.booking_number}`.replace(/[\r\n]+/g, " ");
   return { subject, html, text };

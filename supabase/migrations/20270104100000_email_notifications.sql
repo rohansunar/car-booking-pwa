@@ -132,10 +132,8 @@ begin
   end if;
 
   if status_changed then
-    if new.status = 'pending' and tg_op = 'INSERT' then
-      -- Unpaid holds are hidden from operators, so only the customer is told.
-      perform enqueue_booking_email(new, 'booking_created', array['customer']);
-    elsif new.status = 'confirmed' then
+    -- Seat holds (status pending) are not emailed.
+    if new.status = 'confirmed' then
       perform enqueue_booking_email(new, 'booking_confirmed', everyone);
     elsif new.status = 'cancelled' and tg_op = 'UPDATE' then
       if old.status = 'pending' and new.payment_status = 'not_submitted' then
@@ -234,7 +232,6 @@ returns void
 language plpgsql security definer set search_path = public as $$
 declare
   v_url text;
-  v_secret text;
 begin
   if not exists (
     select 1 from email_notifications
@@ -244,17 +241,14 @@ begin
 
   select decrypted_secret into v_url from vault.decrypted_secrets
    where name = 'notifications_function_url';
-  select decrypted_secret into v_secret from vault.decrypted_secrets
-   where name = 'notifications_secret';
-  if v_url is null or v_secret is null then
-    raise warning 'email notifications are queued but the Vault secrets are not set';
+  if v_url is null then
+    raise warning 'email notifications are queued but the notifications_function_url Vault secret is not set';
     return;
   end if;
 
   perform net.http_post(
     url := v_url,
-    headers := jsonb_build_object('Content-Type', 'application/json',
-                                  'x-notifications-secret', v_secret),
+    headers := jsonb_build_object('Content-Type', 'application/json'),
     body := '{}'::jsonb,
     timeout_milliseconds := 60000);
 end $$;

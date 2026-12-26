@@ -186,7 +186,6 @@ A trigger on `bookings` queues one row in `email_notifications` per recipient wh
 
 | Event | When | Customer | Operator | Admin |
 |---|---|---|---|---|
-| `booking_created` | unpaid hold created | yes | | |
 | `booking_confirmed` | status becomes `confirmed` (UPI reference submitted, or staff booking) | yes | yes | yes |
 | `payment_verified` | operator confirms the payment | yes | yes | yes |
 | `payment_rejected` | operator rejects it | yes | yes | yes |
@@ -200,15 +199,20 @@ Operators are the owner and active members with `bookings.view`; admins are acti
 ## Setup (each environment)
 
 1. Apply migrations: `supabase migration up` (local) or `supabase db push` (linked).
-2. Set the variables in `supabase/functions/.env.example`: in `supabase/functions/.env` locally, or with `supabase secrets set` for a hosted project.
+2. Set the variables from `supabase/functions/.env.example`:
+   - Local: copy it to `supabase/functions/.env` (git-ignored) and fill in the values.
+   - Hosted: `supabase secrets set --project-ref <ref> RESEND_API_KEY=... EMAIL_FROM_NAME=... EMAIL_FROM_ADDRESS=... APP_ENV=production`. Use a separate project and key for each environment.
+   - Where the values live: `RESEND_API_KEY` belongs only in the Supabase secrets or the local `.env`. Never put them in `bookride-web` (browser code), the admin app, a migration, or a committed file.
+   - Admin emails are not configured here. Each active Super Admin's login email receives admin notifications from the `platform_members` table. The sender only needs the sender address verified in Resend.
 3. Deploy: `supabase functions deploy send-notifications` and `supabase functions deploy operator-vehicle-bookings`. Locally, restart with `supabase stop && supabase start`.
-4. In the SQL editor, tell the database where the function is. The secret must equal `NOTIFICATIONS_SECRET`:
+4. In the SQL editor, tell the database where the function is:
 
 ```sql
 select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-notifications', 'notifications_function_url');
 -- local: 'http://kong:8000/functions/v1/send-notifications'
-select vault.create_secret('<the same long random value>', 'notifications_secret');
 ```
+
+The function accepts requests without a shared secret, so it is not authenticated. It only sends emails that are already queued in `email_notifications`, and each one is claimed once, so a stray call can only send a queued email earlier than the minute job would.
 
 ## Monitoring
 
@@ -223,4 +227,4 @@ update email_notifications set status = 'pending', attempts = 0, next_attempt_at
  where status = 'failed';
 ```
 
-A failed send is retried after 1, 5, 15 and 60 minutes, then marked `failed`. Each failure is also in the function logs. `sent` means the provider accepted the email, not that it reached the inbox. Delivery is at least once: if the function stops between sending and recording, SMTP can repeat an email (Resend drops the repeat).
+A failed send is retried after 1, 5, 15 and 60 minutes, then marked `failed`. Each failure is also in the function logs. `sent` means Resend accepted the email, not that it reached the inbox. Delivery is at least once: if the function stops between sending and recording, Resend drops the repeat using the idempotency key.
