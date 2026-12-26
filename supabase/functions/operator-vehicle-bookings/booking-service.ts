@@ -78,6 +78,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
     bookingId: string,
     actorId: string,
     decision: 'confirm' | 'reject',
+    reason: string | null,
   ): Promise<'verified' | 'rejected' | null> {
     const { data, error } = await this.db.rpc('review_booking_payment', {
       p_vehicle: vehicleId,
@@ -85,6 +86,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       p_operator: operatorId,
       p_actor: actorId,
       p_decision: decision,
+      p_reason: reason,
     })
     if (error) throw error
     return data === 'verified' || data === 'rejected' ? data : null

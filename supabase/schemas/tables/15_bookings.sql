@@ -45,6 +45,7 @@ create table public.bookings (
   total_amount    numeric(10,2) not null check (total_amount >= 0),
   upi_transaction_id text unique,
   payment_status payment_status not null default 'not_submitted',
+  rejection_reason text check (length(rejection_reason) <= 500), -- shown to the customer
   expires_at      timestamptz,                                    -- pending holds expire
   created_at      timestamptz not null default now(),
   unique (id, trip_id),

@@ -28,6 +28,7 @@ export async function handleOperatorVehicleBookings(
   const bookingId = url.searchParams.get("booking_id");
   const reviewBody = request.method === "PATCH" ? await readBody(request) : null;
   const decision = reviewBody?.payment_decision;
+  const reason = reviewBody?.rejection_reason ?? null;
   if (!isUuid(vehicleId))
     return json({ error: "Provide a valid vehicle_id." }, 400);
   if (bookingId !== null && !isUuid(bookingId))
@@ -41,6 +42,8 @@ export async function handleOperatorVehicleBookings(
       { error: "payment_decision must be confirm or reject." },
       400,
     );
+  if (reason !== null && (typeof reason !== "string" || reason.trim().length > 500))
+    return json({ error: "rejection_reason must be text of at most 500 characters." }, 400);
   const pagination = request.method === "GET" && !bookingId ? parsePagination(url) : null;
   if (request.method === "GET" && !bookingId && !pagination)
     return json(
@@ -78,6 +81,7 @@ export async function handleOperatorVehicleBookings(
           bookingId!,
           userId,
           decision as PaymentDecision,
+          decision === "reject" ? reason?.trim() || null : null,
         );
         if (!paymentStatus)
           return json(

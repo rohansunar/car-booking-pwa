@@ -704,7 +704,8 @@ create function public.review_booking_payment(
   p_booking uuid,
   p_operator uuid,
   p_actor uuid,
-  p_decision text
+  p_decision text,
+  p_reason text default null
 )
 returns payment_status
 language plpgsql security definer set search_path = public as $$
@@ -719,7 +720,9 @@ begin
   set payment_status = case p_decision
     when 'confirm' then 'verified'::payment_status
     else 'rejected'::payment_status
-  end
+  end,
+  rejection_reason = case when p_decision = 'reject'
+    then nullif(left(trim(p_reason), 500), '') end
   where b.id = p_booking
     and b.operator_id = p_operator
     and b.payment_status = 'submitted'
@@ -744,9 +747,9 @@ begin
   return v_status;
 end $$;
 
-revoke all on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+revoke all on function public.review_booking_payment(uuid,uuid,uuid,uuid,text,text)
   from public, anon, authenticated;
-grant execute on function public.review_booking_payment(uuid,uuid,uuid,uuid,text)
+grant execute on function public.review_booking_payment(uuid,uuid,uuid,uuid,text,text)
   to service_role;
 
 create function public.assert_booking_location_points(

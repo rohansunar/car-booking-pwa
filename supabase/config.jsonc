@@ -536,6 +536,13 @@
       "import_map": "./functions/get-vehicle-seats/deno.json",
       "entrypoint": "./functions/get-vehicle-seats/index.ts"
     },
+    "send-notifications": {
+      "enabled": true,
+      // Called by the database; the function checks its own shared secret.
+      "verify_jwt": false,
+      "import_map": "./functions/send-notifications/deno.json",
+      "entrypoint": "./functions/send-notifications/index.ts"
+    },
     "create-booking": {
       "enabled": true,
       "verify_jwt": false,

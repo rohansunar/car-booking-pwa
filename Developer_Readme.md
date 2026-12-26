@@ -178,3 +178,49 @@ A guest booking finds the `auth.users` account for the email (or creates one, wi
 Migration `20270102100000` copies the dropped columns into `public.booking_contact_archive`; drop that table once it is no longer wanted.
 
 Before adding customer login, turn on email confirmations: with them off, anyone can sign up with an unconfirmed customer's email and take over the account.
+
+
+# Email notifications
+
+A trigger on `bookings` queues one row in `email_notifications` per recipient when a status or payment status really changes. Every minute `pg_cron` calls the `send-notifications` Edge Function, which sends what is due.
+
+| Event | When | Customer | Operator | Admin |
+|---|---|---|---|---|
+| `booking_created` | unpaid hold created | yes | | |
+| `booking_confirmed` | status becomes `confirmed` (UPI reference submitted, or staff booking) | yes | yes | yes |
+| `payment_verified` | operator confirms the payment | yes | yes | yes |
+| `payment_rejected` | operator rejects it | yes | yes | yes |
+| `payment_cancelled` | unpaid booking cancelled (hold expired) | yes | | |
+| `booking_cancelled` | any other booking cancelled | yes | yes | yes |
+
+Operators are the owner and active members with `bookings.view`; admins are active Super Admins. An email that no longer matches the booking when it is due is marked `skipped`.
+
+`PATCH operator-vehicle-bookings` accepts an optional `rejection_reason` (up to 500 characters) with `"payment_decision": "reject"`. The customer sees it.
+
+## Setup (each environment)
+
+1. Apply migrations: `supabase migration up` (local) or `supabase db push` (linked).
+2. Set the variables in `supabase/functions/.env.example`: in `supabase/functions/.env` locally, or with `supabase secrets set` for a hosted project.
+3. Deploy: `supabase functions deploy send-notifications` and `supabase functions deploy operator-vehicle-bookings`. Locally, restart with `supabase stop && supabase start`.
+4. In the SQL editor, tell the database where the function is. The secret must equal `NOTIFICATIONS_SECRET`:
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/send-notifications', 'notifications_function_url');
+-- local: 'http://kong:8000/functions/v1/send-notifications'
+select vault.create_secret('<the same long random value>', 'notifications_secret');
+```
+
+## Monitoring
+
+```sql
+select created_at, event_type, audience, recipient, status, attempts, last_error
+  from email_notifications
+ where status = 'failed' or (status <> 'sent' and last_error is not null)
+ order by created_at desc;
+
+-- send failed emails again
+update email_notifications set status = 'pending', attempts = 0, next_attempt_at = now()
+ where status = 'failed';
+```
+
+A failed send is retried after 1, 5, 15 and 60 minutes, then marked `failed`. Each failure is also in the function logs. `sent` means the provider accepted the email, not that it reached the inbox. Delivery is at least once: if the function stops between sending and recording, SMTP can repeat an email (Resend drops the repeat).

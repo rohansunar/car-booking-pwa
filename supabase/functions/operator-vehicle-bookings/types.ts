@@ -36,5 +36,6 @@ export interface OperatorVehicleBookingStore {
     bookingId: string,
     actorId: string,
     decision: PaymentDecision,
+    reason: string | null,
   ): Promise<PaymentStatus | null>;
 }
