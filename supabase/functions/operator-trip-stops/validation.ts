@@ -15,6 +15,10 @@ export const tripStopFieldsSchema = z.object({
   departs_time: nullableTime,
 });
 
+export const stopPointsSchema = z.object({
+  point_ids: z.array(z.string().uuid()).max(100),
+});
+
 export function tripStopScheduleIssues(
   fields: TripStopFields,
   isRecurring: boolean,

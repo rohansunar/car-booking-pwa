@@ -68,7 +68,43 @@ export class OperatorTripStopService implements OperatorTripStopStore {
       .eq("trip_id", tripId)
       .order("stop_order");
     if (error) throw error;
-    return data ?? [];
+    // Each stop carries its location's catalog points and which are selected.
+    return Promise.all(
+      (data ?? []).map(async (stop: { id: string }) => {
+        const { data: options, error: optionsError } = await this.db.rpc(
+          "trip_stop_point_options",
+          { p_trip_stop: stop.id },
+        );
+        if (optionsError) throw optionsError;
+        return {
+          ...stop,
+          points: (options ?? []).map(
+            (point: { id: string; name: string; selected: boolean }) => ({
+              id: point.id,
+              name: point.name,
+              selected: point.selected,
+            }),
+          ),
+        };
+      }),
+    );
+  }
+
+  async setPoints(tripId: string, stopId: string, pointIds: string[]): Promise<boolean> {
+    const { data: stop, error: stopError } = await this.db
+      .from("trip_stops")
+      .select("id")
+      .eq("id", stopId)
+      .eq("trip_id", tripId)
+      .maybeSingle();
+    if (stopError) throw stopError;
+    if (!stop) return false;
+    const { error } = await this.db.rpc("set_trip_stop_points", {
+      p_trip_stop: stopId,
+      p_points: pointIds,
+    });
+    if (error) throw error;
+    return true;
   }
 
   async create(tripId: string, fields: TripStopFields): Promise<unknown> {

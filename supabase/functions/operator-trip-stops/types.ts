@@ -17,6 +17,8 @@ export interface OperatorTripStopStore {
   locationAlreadyOnTrip(tripId: string, locationId: string): Promise<boolean>;
   authorize(userId: string, operatorId: string): Promise<boolean>;
   list(tripId: string): Promise<unknown[]>;
+  /** Replaces a stop's selected points; false when the stop is not on the trip. */
+  setPoints(tripId: string, stopId: string, pointIds: string[]): Promise<boolean>;
   create(tripId: string, fields: TripStopFields): Promise<unknown>;
   update(
     tripId: string,

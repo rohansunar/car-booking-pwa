@@ -416,6 +416,20 @@ Send `location_id`, `arrives_at`, `departs_at`, `arrives_time`, and `departs_tim
 
 Only the final stop can be deleted, preserving existing stop orders. Delete stops in reverse order. A stop referenced by a booking cannot be deleted (HTTP `409`).
 
+### Pickup and drop-off points of a stop
+
+`GET` (list stops) also returns `points` on each stop: the active catalog points of its location, each `{ "id", "name", "selected" }`.
+
+**Method:** `PUT`
+
+**Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-trip-stops?vehicle_id=<vehicle_uuid>&trip_id=<trip_uuid>&stop_id=<stop_uuid>`
+
+```json
+{ "point_ids": ["<location_point_uuid>"] }
+```
+
+Replaces the stop's selection and returns `{ "saved": true }`. Requires `trips.manage`. A selected point is offered for both boarding and drop-off, whatever its catalog `point_type`. An empty list, or a selection whose points are all inactive, offers every active point of the location, filtered by `point_type`. `get-vehicle-seats`, `booking-summary` and `create-booking` apply the same rule. A point from another location returns `400`. A stop's location cannot change while a booking that is not cancelled boards or leaves there (`409`).
+
 ## Operator Trip Seat Fares
 
 All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>` for an active operator member whose role has the `trips.manage` permission. Requests are scoped to a trip belonging to the supplied vehicle. Fares are direct prices for one passenger seat between a pickup and drop-off stop; `seat_code` must exist in that vehicle's layout and `to_stop_order` must be greater than `from_stop_order`.

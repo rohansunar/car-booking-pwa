@@ -2,6 +2,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { isUuid } from "../_shared/request.ts";
 import type { OperatorTripStopStore, TripStopFields } from "./types.ts";
 import {
+  stopPointsSchema,
   tripStopFieldsSchema,
   tripStopScheduleIssues,
   validationDetails,
@@ -37,6 +38,16 @@ function databaseError(error: unknown, method: string): Response {
       409,
     );
   }
+  if (code === "23503" && message.includes("used by bookings"))
+    return json(
+      { error: "This stop's location cannot change because bookings use it." },
+      409,
+    );
+  if (code === "23514" && message.includes("point is not available"))
+    return json(
+      { error: "A selected point is not available for this stop's location." },
+      400,
+    );
   if (code === "23505")
     return json(
       { error: "A stop with this order already exists. Retry the request." },
@@ -70,12 +81,14 @@ export async function handleOperatorTripStops(
     .get("authorization")
     ?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "A valid bearer token is required." }, 401);
-  if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method))
-    return json({ error: "Use GET, POST, PATCH, or DELETE." }, 405);
+  if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(request.method))
+    return json({ error: "Use GET, POST, PUT, PATCH, or DELETE." }, 405);
 
   const isWrite = ["POST", "PATCH"].includes(request.method);
-  const body = isWrite ? await readBody(request) : null;
-  if (isWrite && !body)
+  // PUT replaces the pickup/drop-off points selected for one stop.
+  const isPoints = request.method === "PUT";
+  const body = isWrite || isPoints ? await readBody(request) : null;
+  if ((isWrite || isPoints) && !body)
     return json({ error: "Request body must be valid JSON." }, 400);
   const vehicleId =
     request.method === "POST"
@@ -83,18 +96,27 @@ export async function handleOperatorTripStops(
       : url.searchParams.get("vehicle_id");
   const tripId =
     request.method === "POST" ? body?.trip_id : url.searchParams.get("trip_id");
-  const stopId =
-    request.method === "PATCH" || request.method === "DELETE"
-      ? url.searchParams.get("stop_id")
-      : null;
+  const needsStop = ["PUT", "PATCH", "DELETE"].includes(request.method);
+  const stopId = needsStop ? url.searchParams.get("stop_id") : null;
   if (!isUuid(vehicleId))
     return json({ error: "Provide a valid vehicle_id." }, 400);
   if (!isUuid(tripId)) return json({ error: "Provide a valid trip_id." }, 400);
-  if (
-    (request.method === "PATCH" || request.method === "DELETE") &&
-    !isUuid(stopId)
-  )
+  if (needsStop && !isUuid(stopId))
     return json({ error: "Provide a valid stop_id." }, 400);
+
+  let pointIds: string[] = [];
+  if (isPoints) {
+    const parsed = stopPointsSchema.safeParse(body);
+    if (!parsed.success)
+      return json(
+        {
+          error: "Invalid stop points.",
+          details: validationDetails(parsed.error.issues),
+        },
+        400,
+      );
+    pointIds = parsed.data.point_ids;
+  }
 
   let fields: TripStopFields | null = null;
   if (isWrite) {
@@ -151,6 +173,10 @@ export async function handleOperatorTripStops(
     }
     if (request.method === "GET")
       return json({ stops: await store.list(tripId) });
+    if (isPoints)
+      return (await store.setPoints(tripId, stopId!, pointIds))
+        ? json({ saved: true })
+        : json({ error: "Trip stop not found." }, 404);
     if (request.method === "POST")
       return json({ stop: await store.create(tripId, fields!) }, 201);
     if (request.method === "PATCH") {

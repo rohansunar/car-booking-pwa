@@ -757,35 +757,21 @@ create function public.assert_booking_location_points(
   p_dropoff_point uuid
 ) returns void
 language plpgsql security definer set search_path = public as $$
-declare
-  v_from_location uuid;
-  v_to_location uuid;
-  v_point_location uuid;
-  v_point_type text;
-  v_point_active boolean;
 begin
-  select from_stop.location_id, to_stop.location_id
-    into v_from_location, v_to_location
-  from trip_stops from_stop
-  join trip_stops to_stop on to_stop.trip_id = from_stop.trip_id
-  where from_stop.trip_id = p_trip
-    and from_stop.id = p_from_stop
-    and to_stop.id = p_to_stop;
-  if not found then raise exception 'invalid pickup or drop-off stop'; end if;
+  if not exists (
+    select 1 from trip_stops from_stop
+    join trip_stops to_stop on to_stop.trip_id = from_stop.trip_id
+    where from_stop.trip_id = p_trip
+      and from_stop.id = p_from_stop
+      and to_stop.id = p_to_stop
+  ) then raise exception 'invalid pickup or drop-off stop'; end if;
 
-  select location_id, point_type, is_active
-    into v_point_location, v_point_type, v_point_active
-  from location_points where id = p_pickup_point;
-  if not found or not v_point_active or v_point_location <> v_from_location
-     or v_point_type not in ('pickup', 'both') then
+  if not exists (select 1 from public.trip_stop_point_options(p_from_stop) o
+                 where o.id = p_pickup_point and o.for_pickup) then
     raise exception 'invalid pickup point for selected origin';
   end if;
-
-  select location_id, point_type, is_active
-    into v_point_location, v_point_type, v_point_active
-  from location_points where id = p_dropoff_point;
-  if not found or not v_point_active or v_point_location <> v_to_location
-     or v_point_type not in ('dropoff', 'both') then
+  if not exists (select 1 from public.trip_stop_point_options(p_to_stop) o
+                 where o.id = p_dropoff_point and o.for_dropoff) then
     raise exception 'invalid drop-off point for selected destination';
   end if;
 end $$;

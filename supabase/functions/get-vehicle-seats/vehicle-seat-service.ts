@@ -89,33 +89,28 @@ async function loadTripRangeRows(db: any, tripId: string, from: number, to: numb
   }
 }
 
+// The database decides which points each stop offers: the operator's selection,
+// or every point of the location when none is selected.
+async function loadStopPoints(db: any, stopId: string): Promise<any[]> {
+  const { data, error } = await db.rpc('trip_stop_point_options', { p_trip_stop: stopId })
+  if (error) throw error
+  return data ?? []
+}
+
 async function loadLocationPoints(
   db: any,
-  fromLocationId: string,
-  toLocationId: string,
+  fromStopId: string,
+  toStopId: string,
 ): Promise<{ pickup: LocationPointOption[]; dropoff: LocationPointOption[] }> {
-  const { data, error } = await db
-    .from('location_points')
-    .select('id,location_id,point_type,name')
-    .in('location_id', [...new Set([fromLocationId, toLocationId])])
-    .eq('is_active', true)
-    .order('display_order')
-    .order('name')
-  if (error) throw error
-
+  const [from, to] = await Promise.all([loadStopPoints(db, fromStopId), loadStopPoints(db, toStopId)])
   const point = (row: any): LocationPointOption => ({
     id: row.id,
     point_type: row.point_type,
     name: row.name,
   })
-  const rows = data ?? []
   return {
-    pickup: rows
-      .filter((row: any) => row.location_id === fromLocationId && ['pickup', 'both'].includes(row.point_type))
-      .map(point),
-    dropoff: rows
-      .filter((row: any) => row.location_id === toLocationId && ['dropoff', 'both'].includes(row.point_type))
-      .map(point),
+    pickup: from.filter((row) => row.for_pickup).map(point),
+    dropoff: to.filter((row) => row.for_dropoff).map(point),
   }
 }
 
@@ -196,7 +191,7 @@ export class VehicleSeatService implements VehicleSeatLayoutReader {
     const origin = stops.find((stop) => stop.stop_order === from)
     const destination = stops.find((stop) => stop.stop_order === to)
     if (!origin || !destination) return null
-    const points = await loadLocationPoints(this.db, origin.location_id, destination.location_id)
+    const points = await loadLocationPoints(this.db, origin.id, destination.id)
     const storage = this.db.storage.from(VEHICLE_LAYOUT_IMAGE_BUCKET)
     const imageUrls = {
       vehicle: vehicleImageUrl(this.db, layout.vehicle_image_path),

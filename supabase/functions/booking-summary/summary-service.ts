@@ -76,7 +76,7 @@ export class BookingSummaryService implements BookingSummaryReader {
     if (!isOperatingOnDate(trip, input.travel_date))
       throw new SummaryError(409, "This trip does not operate on the selected date.");
 
-    const [stops, points, operator, vehicle] = await Promise.all([
+    const [stops, pickupOptions, dropoffOptions, operator, vehicle] = await Promise.all([
       this.db
         .from("trip_stops")
         .select(
@@ -84,10 +84,8 @@ export class BookingSummaryService implements BookingSummaryReader {
         )
         .eq("trip_id", trip.id)
         .in("id", [input.pickup_stop_id, input.dropoff_stop_id]),
-      this.db
-        .from("location_points")
-        .select("id,location_id,point_type,name,is_active")
-        .in("id", [input.pickup_point_id, input.dropoff_point_id]),
+      this.db.rpc("trip_stop_point_options", { p_trip_stop: input.pickup_stop_id }),
+      this.db.rpc("trip_stop_point_options", { p_trip_stop: input.dropoff_stop_id }),
       this.db.from("operators").select("owner_id").eq("id", trip.operator_id).maybeSingle(),
       this.db
         .from("vehicles")
@@ -103,26 +101,15 @@ export class BookingSummaryService implements BookingSummaryReader {
     if (!to || to.stop_order <= from.stop_order)
       throw new SummaryError(400, "Invalid drop-off stop.");
 
-    const pointRows = (must(points) ?? []) as {
-      id: string;
-      location_id: string;
-      point_type: string;
-      name: string;
-      is_active: boolean;
-    }[];
-    const pickup = pointRows.find((point) => point.id === input.pickup_point_id);
-    const dropoff = pointRows.find((point) => point.id === input.dropoff_point_id);
-    if (
-      !pickup?.is_active ||
-      pickup.location_id !== from.location_id ||
-      !["pickup", "both"].includes(pickup.point_type)
-    )
-      throw new SummaryError(400, "Invalid pickup point for the selected origin.");
-    if (
-      !dropoff?.is_active ||
-      dropoff.location_id !== to.location_id ||
-      !["dropoff", "both"].includes(dropoff.point_type)
-    )
+    type PointOption = { id: string; name: string; for_pickup: boolean; for_dropoff: boolean };
+    const pickup = ((must(pickupOptions) ?? []) as PointOption[]).find(
+      (point) => point.id === input.pickup_point_id && point.for_pickup,
+    );
+    const dropoff = ((must(dropoffOptions) ?? []) as PointOption[]).find(
+      (point) => point.id === input.dropoff_point_id && point.for_dropoff,
+    );
+    if (!pickup) throw new SummaryError(400, "Invalid pickup point for the selected origin.");
+    if (!dropoff)
       throw new SummaryError(400, "Invalid drop-off point for the selected destination.");
 
     const vehicleRow = must(vehicle);
