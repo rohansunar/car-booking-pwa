@@ -1,12 +1,36 @@
-import type { BookingPage, OperatorVehicleBookingStore } from './types.ts'
+import { bookingContacts, type BookingContact } from '../_shared/booking-contacts.ts'
+import type { BookingFilters, BookingPage, OperatorVehicleBookingStore } from './types.ts'
 
 const BOOKING_COLUMNS =
-  'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,customer_name,customer_phone,customer_email,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
+  'id,booking_number,trip_id,operator_id,start_stop_id,end_stop_id,pickup_point_id,dropoff_point_id,service_date,booked_by,agent_id,channel,status,total_amount,payment_status,upi_transaction_id,expires_at,created_at,trip:trips!inner(id,vehicle_id,time_zone,created_at,updated_at)'
 const BOOKING_SEAT_COLUMNS = 'booking_id,seat_code,segment_no,active'
-// Operators only see bookings whose payment is waiting for them to confirm or reject.
-const AWAITING_REVIEW = 'submitted'
 
 type BookingRow = Record<string, any> & { trip: Record<string, unknown> }
+
+/**
+ * Operators see only bookings whose payment is awaiting review or was verified.
+ * Rejected and unpaid bookings are never listed.
+ */
+function applyBookingFilters(query: any, filters: BookingFilters) {
+  switch (filters.state) {
+    case 'review':
+      query = query.eq('payment_status', 'submitted')
+      break
+    case 'confirmed':
+      query = query.eq('payment_status', 'verified').eq('status', 'confirmed')
+      break
+    case 'cancelled':
+      query = query.eq('payment_status', 'verified').eq('status', 'cancelled')
+      break
+    default:
+      query = query.in('payment_status', ['submitted', 'verified'])
+  }
+  if (filters.from) query = query.gte('service_date', filters.from)
+  if (filters.to) query = query.lte('service_date', filters.to)
+  return query
+}
+
+const customerOf = ({ name, phone, email }: BookingContact) => ({ name, phone, email })
 
 export class OperatorVehicleBookingService implements OperatorVehicleBookingStore {
   constructor(private readonly db: any) {}
@@ -66,13 +90,19 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
     return data === 'verified' || data === 'rejected' ? data : null
   }
 
-  async list(vehicleId: string, operatorId: string, limit: number, offset: number): Promise<BookingPage> {
-    const { data, error, count } = await this.db
+  async list(
+    vehicleId: string,
+    operatorId: string,
+    limit: number,
+    offset: number,
+    filters: BookingFilters,
+  ): Promise<BookingPage> {
+    const query = this.db
       .from('bookings')
       .select(BOOKING_COLUMNS, { count: 'exact' })
       .eq('operator_id', operatorId)
       .eq('trip.vehicle_id', vehicleId)
-      .eq('payment_status', AWAITING_REVIEW)
+    const { data, error, count } = await applyBookingFilters(query, filters)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1)
     if (error) throw error
@@ -80,14 +110,13 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
   }
 
   async get(vehicleId: string, operatorId: string, bookingId: string): Promise<unknown | null> {
-    const { data, error } = await this.db
+    const query = this.db
       .from('bookings')
       .select(BOOKING_COLUMNS)
       .eq('id', bookingId)
       .eq('operator_id', operatorId)
       .eq('trip.vehicle_id', vehicleId)
-      .eq('payment_status', AWAITING_REVIEW)
-      .maybeSingle()
+    const { data, error } = await applyBookingFilters(query, {}).maybeSingle()
     if (error) throw error
     if (!data) return null
     const [booking] = await this.enrich([data])
@@ -99,7 +128,8 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
     const stopIds = [...new Set(rows.flatMap((row) => [row.start_stop_id, row.end_stop_id]))]
     const bookingIds = rows.map((row) => row.id)
     const pointIds = [...new Set(rows.flatMap((row) => [row.pickup_point_id, row.dropoff_point_id].filter(Boolean)))]
-    const [stopsResult, seatsResult, pointsResult] = await Promise.all([
+    const [contacts, stopsResult, seatsResult, pointsResult] = await Promise.all([
+      bookingContacts(this.db, bookingIds),
       this.db
         .from('trip_stops')
         .select('id,location_id,stop_order,arrives_at,departs_at,arrives_time,departs_time')
@@ -165,13 +195,7 @@ export class OperatorVehicleBookingService implements OperatorVehicleBookingStor
       expires_at: row.expires_at,
       created_at: row.created_at,
       trip: row.trip,
-      customer: row.customer_name
-        ? {
-            name: row.customer_name,
-            phone: row.customer_phone ?? null,
-            email: row.customer_email ?? null,
-          }
-        : null,
+      customer: contacts.get(row.id)?.name ? customerOf(contacts.get(row.id)!) : null,
       pickup: stopsById.get(row.start_stop_id) ?? null,
       dropoff: stopsById.get(row.end_stop_id) ?? null,
       pickup_point: pointsById.get(row.pickup_point_id) ?? null,

@@ -169,3 +169,12 @@ npx supabase functions deploy operator-vehicle-subscriptions admin-subscription-
 
 `admin-settings` (text values) and `booking-payment` (its UPI helper moved to `_shared/upi.ts`) changed, so redeploy them too. Apply the migration before the functions. Schema source: `supabase/schemas/tables/13b_vehicle_subscriptions.sql`, `supabase/schemas/vehicle_subscriptions.sql`.
 
+## Customer accounts
+
+A guest booking finds the `auth.users` account for the email (or creates one, with an unconfirmed email and no password), which gets the `Customer` role in `public.customers`. `bookings.customer_id` points to it; bookings hold no contact details of their own, so read them with the `booking_contacts` function. The booking form never changes an existing account's name or email, and adds a phone number (`customer_phone` metadata) only when the account has none. Customer accounts do not become operators.
+
+`book_seats` (staff, agent and signed-in bookings) takes no passenger name or phone: a signed-in customer's booking uses their own account, and staff and agent bookings have no `customer_id`.
+
+Migration `20270102100000` copies the dropped columns into `public.booking_contact_archive`; drop that table once it is no longer wanted.
+
+Before adding customer login, turn on email confirmations: with them off, anyone can sign up with an unconfirmed customer's email and take over the account.

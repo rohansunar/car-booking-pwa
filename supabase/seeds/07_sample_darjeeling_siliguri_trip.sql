@@ -150,7 +150,7 @@ begin
   -- Reserve 2A only from stop 2 onward to demonstrate partial-route availability.
   insert into public.bookings (
     id, trip_id, operator_id, start_stop_id, end_stop_id, pickup_point_id, dropoff_point_id, service_date, booked_by,
-    customer_name, customer_phone, customer_email, channel, status, total_amount
+    channel, status, total_amount
   ) values (
     '80000000-0000-4000-8000-000000000001',
     '50000000-0000-4000-8000-000000000001',
@@ -161,7 +161,6 @@ begin
     '61000000-0000-4000-8000-000000000002',
     sample_service_date,
     sample_owner_id,
-    'Sample Seat Layout Booking', '9845010002', 'sample@local.test',
     'operator_staff', 'confirmed', 1200
   ) on conflict (id) do update
     set trip_id = excluded.trip_id, operator_id = excluded.operator_id,
@@ -170,8 +169,7 @@ begin
         dropoff_point_id = excluded.dropoff_point_id,
         service_date = excluded.service_date,
         booked_by = excluded.booked_by, channel = excluded.channel,
-        customer_name = excluded.customer_name, customer_phone = excluded.customer_phone,
-        customer_email = excluded.customer_email, status = excluded.status,
+        status = excluded.status,
         total_amount = excluded.total_amount, expires_at = null;
 
   update public.booking_seats

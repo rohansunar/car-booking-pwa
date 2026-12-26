@@ -34,7 +34,11 @@ revoke all on function public.ensure_user_operator(uuid, jsonb, text) from publi
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform public.ensure_user_operator(new.id, new.raw_user_meta_data, new.email);
+  -- Accounts created for a guest booking are customers, not operators. Signing in
+  -- as an operator later still provisions one (provision_current_user_operator).
+  if new.raw_user_meta_data->>'account_type' is distinct from 'customer' then
+    perform public.ensure_user_operator(new.id, new.raw_user_meta_data, new.email);
+  end if;
   return new;
 end $$;
 
@@ -118,6 +122,7 @@ create index on public.trips (driver_user_id);
 create index on public.bookings (trip_id);
 create index on public.bookings (operator_id);
 create index on public.bookings (booked_by);
+create index bookings_customer_id_idx on public.bookings (customer_id);
 
 create unique index booking_seats_one_active_seat_segment
   on public.booking_seats (trip_id, service_date, seat_code, segment_no) where active;
@@ -427,7 +432,6 @@ revoke all on function public.booking_hold_interval() from public, anon, authent
 
 create or replace function public.book_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
-  p_passenger_name text, p_passenger_phone text default null,
   p_service_date date default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
@@ -514,10 +518,10 @@ begin
   end if;
 
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id,
-                        service_date, booked_by, customer_name, customer_phone, customer_email,
+                        service_date, booked_by, customer_id,
                         agent_id, channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, v_service_date,
-          v_uid, nullif(trim(p_passenger_name), ''), nullif(trim(p_passenger_phone), ''), null,
+          v_uid, case when v_channel = 'customer' then v_uid end,
           v_agent, v_channel,
           case when v_channel = 'customer' then 'pending' else 'confirmed' end::booking_status,
           v_total,
@@ -550,19 +554,19 @@ revoke all on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text,date)
+  public.book_seats(uuid,uuid,uuid,text[],date)
 from public, anon;
 
 grant execute on function
   public.has_platform_perm(text), public.has_operator_perm(uuid,text), public.is_operator_member(uuid),
   public.agent_can_book(uuid,uuid), public.trip_pickup_points(uuid),
   public.trip_drop_points(uuid,uuid), public.taken_seats(uuid,uuid,uuid),
-  public.book_seats(uuid,uuid,uuid,text[],text,text,date)
+  public.book_seats(uuid,uuid,uuid,text[],date)
 to authenticated;
 
 create function public.book_guest_seats(
   p_trip uuid, p_from_stop uuid, p_to_stop uuid, p_seats text[],
-  p_customer_name text, p_customer_phone text, p_customer_email text, p_service_date date)
+  p_customer_id uuid, p_service_date date)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   v_trip trips%rowtype;
@@ -578,9 +582,8 @@ begin
   if cardinality(p_seats) <> (select count(distinct seat_code) from unnest(p_seats) as s(seat_code)) then
     raise exception 'duplicate seats selected';
   end if;
-  if nullif(trim(p_customer_name), '') is null then raise exception 'customer name is required'; end if;
-  if nullif(trim(p_customer_phone), '') is null or nullif(trim(p_customer_email), '') is null then
-    raise exception 'customer phone and email are required';
+  if not exists (select 1 from customers where user_id = p_customer_id) then
+    raise exception 'customer account is required';
   end if;
 
   select * into v_trip from trips where id = p_trip for update;
@@ -629,10 +632,10 @@ begin
   end if;
 
   insert into bookings (trip_id, operator_id, start_stop_id, end_stop_id, service_date,
-                        booked_by, customer_name, customer_phone, customer_email,
+                        booked_by, customer_id,
                         channel, status, total_amount, expires_at)
   values (p_trip, v_trip.operator_id, p_from_stop, p_to_stop, p_service_date,
-          null, trim(p_customer_name), nullif(trim(p_customer_phone), ''), nullif(trim(p_customer_email), ''),
+          null, p_customer_id,
           'customer', 'pending', v_total, now() + public.booking_hold_interval())
   returning id into v_id;
 
@@ -656,8 +659,8 @@ begin
   return v_id;
 end $$;
 
-revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) from public, anon, authenticated;
-grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date) to service_role;
+revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],uuid,date) from public, anon, authenticated;
+grant execute on function public.book_guest_seats(uuid,uuid,uuid,text[],uuid,date) to service_role;
 
 create function public.submit_guest_booking_payment(p_booking uuid, p_utr text)
 returns uuid language plpgsql security definer set search_path = public as $$
@@ -821,9 +824,7 @@ create function public.book_guest_seats_with_points(
   p_seats text[],
   p_pickup_point_id uuid,
   p_dropoff_point_id uuid,
-  p_customer_name text,
-  p_customer_phone text,
-  p_customer_email text,
+  p_customer_id uuid,
   p_service_date date
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -835,7 +836,7 @@ begin
   );
   v_booking_id := public.book_guest_seats(
     p_trip, p_from_stop, p_to_stop, p_seats,
-    p_customer_name, p_customer_phone, p_customer_email, p_service_date
+    p_customer_id, p_service_date
   );
   update public.bookings
   set pickup_point_id = p_pickup_point_id,
@@ -851,8 +852,6 @@ create function public.book_seats_with_points(
   p_seats text[],
   p_pickup_point_id uuid,
   p_dropoff_point_id uuid,
-  p_passenger_name text,
-  p_passenger_phone text,
   p_service_date date
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -864,7 +863,7 @@ begin
   );
   v_booking_id := public.book_seats(
     p_trip, p_from_stop, p_to_stop, p_seats,
-    p_passenger_name, p_passenger_phone, p_service_date
+    p_service_date
   );
   update public.bookings
   set pickup_point_id = p_pickup_point_id,
@@ -877,15 +876,15 @@ revoke all on function public.assert_booking_location_points(uuid,uuid,uuid,uuid
   from public, anon, authenticated, service_role;
 revoke all on function public.validate_booking_location_points()
   from public, anon, authenticated, service_role;
-revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],text,text,text,date)
+revoke all on function public.book_guest_seats(uuid,uuid,uuid,text[],uuid,date)
   from public, anon, authenticated, service_role;
-revoke all on function public.book_seats(uuid,uuid,uuid,text[],text,text,date)
+revoke all on function public.book_seats(uuid,uuid,uuid,text[],date)
   from public, anon, authenticated, service_role;
-revoke all on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,text,date)
+revoke all on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,uuid,date)
   from public, anon, authenticated, service_role;
-revoke all on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,date)
+revoke all on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,date)
   from public, anon, authenticated, service_role;
-grant execute on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,text,date)
+grant execute on function public.book_guest_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,uuid,date)
   to service_role;
-grant execute on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,text,text,date)
+grant execute on function public.book_seats_with_points(uuid,uuid,uuid,text[],uuid,uuid,date)
   to authenticated;

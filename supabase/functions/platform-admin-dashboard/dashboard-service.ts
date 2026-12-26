@@ -1,3 +1,4 @@
+import { bookingContacts } from '../_shared/booking-contacts.ts'
 import { LAYOUT_SEAT_COUNT_EMBED, withSeatCount } from '../_shared/seat-layout.ts'
 import type {
   AdminRecordResource,
@@ -66,7 +67,7 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
       this.db
         .from('bookings')
         .select(
-          'id,status,payment_status,total_amount,service_date,created_at,customer_name,operator:operators!bookings_operator_id_fkey!inner(id,owner_id)',
+          'id,status,payment_status,total_amount,service_date,created_at,operator:operators!bookings_operator_id_fkey!inner(id,owner_id)',
         )
         .order('created_at', { ascending: false })
         .limit(8),
@@ -96,12 +97,13 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
         }
       }),
     )
+    const recentContacts = await bookingContacts(this.db, (bookings.data ?? []).map((booking: any) => booking.id))
     const bookingRows = await Promise.all(
       (bookings.data ?? []).map(async (booking: any) => {
-        const { operator, customer_name, ...row } = booking
+        const { operator, ...row } = booking
         return {
           ...row,
-          customer: { name: customer_name ?? 'Guest customer' },
+          customer: { name: recentContacts.get(row.id)?.name ?? 'Guest customer' },
           operator: {
             id: operator.id,
             name: (await this.account(operator.owner_id))?.full_name ?? '',
@@ -200,15 +202,10 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
         }),
       )
     } else if (resource === 'bookings') {
+      const contacts = await bookingContacts(this.db, rows.map((row: any) => row.id))
       records = await Promise.all(
         rows.map(async (row: any) => {
-          const {
-            operator,
-            customer_name,
-            customer_phone,
-            customer_email,
-            ...booking
-          } = row
+          const { operator, ...booking } = row
           const [owner, booker, agent] = await Promise.all([
             this.account(operator?.owner_id ?? null),
             this.account(booking.booked_by),
@@ -217,9 +214,9 @@ export class PlatformAdminDashboardService implements PlatformAdminDashboardStor
           return {
             ...booking,
             customer: {
-              name: customer_name ?? 'Guest customer',
-              phone: customer_phone ?? null,
-              email: customer_email ?? null,
+              name: contacts.get(booking.id)?.name ?? 'Guest customer',
+              phone: contacts.get(booking.id)?.phone ?? null,
+              email: contacts.get(booking.id)?.email ?? null,
             },
             operator: {
               id: operator?.id ?? null,

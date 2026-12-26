@@ -483,7 +483,7 @@ Use the same query parameters as update.
 
 ## Operator Vehicle Bookings
 
-All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>`. `GET` requires the `bookings.view` permission; payment review `PATCH` requires `bookings.payment_review`. Booking results are limited to the supplied vehicle and to bookings awaiting payment review (`payment_status` is `submitted`); any other booking is left out of lists and returns `404` by ID. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
+All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer <access_token>`. `GET` requires the `bookings.view` permission; payment review `PATCH` requires `bookings.payment_review`. Booking results are limited to the supplied vehicle and to bookings whose payment is awaiting review (`payment_status` is `submitted`) or was verified (`verified`, shown as confirmed or cancelled after payment). Rejected and unpaid bookings are left out of lists and return `404` by ID. List requests return up to 100 most recently created bookings per page, with passenger, trip, pickup/drop-off, payment, and seat details.
 
 **Base endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings`
 
@@ -494,6 +494,13 @@ All requests require the headers `apikey: <anon_key>` and `Authorization: Bearer
 **Endpoint:** `https://ebfunimhaflkhyjdaysp.supabase.co/functions/v1/operator-vehicle-bookings?vehicle_id=<vehicle_uuid>&limit=50&offset=0`
 
 `limit` is optional (default `50`, maximum `100`); `offset` is optional (default `0`).
+
+Optional filters, all combinable:
+
+- `state`: `review` (awaiting payment review), `confirmed` (payment verified, booking confirmed) or `cancelled` (payment verified, booking cancelled). Omit it to get all three.
+- `from` and `to`: travel dates as `YYYY-MM-DD`, inclusive. `from` must not be after `to`.
+
+Invalid filter values return `400`. `total` counts every matching booking, so `limit=1` gives a count.
 
 **Response:**
 
@@ -561,6 +568,8 @@ The response contains `{ "booking": ... }` with the same booking object shape sh
 Use `confirm` to change `payment_status` from `submitted` to `verified`, or `reject` to change it to `rejected`. Only submitted payments can be reviewed; repeated or stale decisions return HTTP `409`. The response is `{ "booking": { "id": "...", "payment_status": "verified" } }`. The decision is recorded in the audit log.
 
 ## Create Booking
+
+The booking is linked to a customer account found or created by `customer_email`; see Customer accounts in `Developer_Readme.md`. Request and response are unchanged.
 
 **Method:** `POST`
 
